@@ -1,0 +1,48 @@
+{
+  "name": "bufc-backend",
+  "version": "1.0.0",
+  "description": "Bechem United FC official website backend - Moleculer microservices",
+  "scripts": {
+    "dev": "moleculer-runner --repl --hot services/models/**/*.model.js services/**/*.service.js",
+    "start": "moleculer-runner services/models/**/*.model.js services/**/*.service.js",
+    "seed:roles": "node scripts/seedScripts/seedRoles.js",
+    "seed:admin": "node scripts/seedScripts/seedAdmin.js",
+    "seed:templates": "node scripts/seedScripts/seedTemplates.js",
+    "seed:all": "npm run seed:roles && npm run seed:admin && npm run seed:templates",
+    "test": "jest --coverage --verbose",
+    "test:watch": "jest --watch",
+    "test:unit": "jest tests/unit",
+    "test:integration": "jest tests/integration"
+  },
+  "keywords": [
+    "microservices",
+    "moleculer",
+    "bechem-united",
+    "football"
+  ],
+  "author": "Emmanuel Amokuandoh",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "dotenv": "^17.2.3",
+    "handlebars": "^4.7.8",
+    "jsonwebtoken": "^9.0.2",
+    "lodash": "^4.17.21",
+    "mkdirp": "^3.0.1",
+    "moleculer": "^0.14.35",
+    "moleculer-db": "^0.8.29",
+    "moleculer-db-adapter-mongo": "^0.4.21",
+    "moleculer-db-adapter-mongoose": "^0.10.1",
+    "moleculer-web": "^0.10.8",
+    "mongoose": "^8.19.2",
+    "nodemailer": "^7.0.10",
+    "slug": "^11.0.1"
+  },
+  "engines": {
+    "node": ">= 18.x.x"
+  },
+  "devDependencies": {
+    "jest": "^30.2.0",
+    "moleculer-repl": "^0.7.4",
+    "supertest": "^7.1.4"
+  }
+}
