@@ -14,9 +14,9 @@ module.exports = function(broker) {
         clientID: process.env.GOOGLE_CLIENT_ID,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
         callbackURL: process.env.GOOGLE_CALLBACK_URL || "http://localhost:3001/api/auth/google/callback",
-        passReqToCallback: true,
+        passReqToCallback: false, // Changed to false since we'll use broker directly
       },
-      async (req, accessToken, refreshToken, profile, done) => {
+      async (accessToken, refreshToken, profile, done) => {
         try {
           // Extract user data from Google profile
           const googleData = {
@@ -28,11 +28,12 @@ module.exports = function(broker) {
             avatar: profile.photos[0]?.value,
           };
 
-          // Call the auth service to handle OAuth login
-          const result = await req.$ctx.call("users.googleLogin", googleData);
+          // Call the auth service to handle OAuth login using broker
+          const result = await broker.call("users.googleLogin", googleData);
 
           done(null, result);
         } catch (error) {
+          console.error("Passport OAuth error:", error);
           done(error, null);
         }
       }

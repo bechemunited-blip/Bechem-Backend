@@ -91,24 +91,27 @@ module.exports = {
           },
 
           // OAuth callback
+          // OAuth callback
           "GET /callback": (req, res, next) => {
             passport.authenticate("google", {
               session: false,
-              failureRedirect: `${process.env.FRONTEND_URL}/login?error=oauth_failed`,
             })(req, res, (err) => {
               if (err) {
-                this.logger.error("Google OAuth error:", err);
-                return res.redirect(
-                  `${process.env.FRONTEND_URL}/login?error=oauth_failed`
-                );
+                console.error("Google OAuth error:", err);
+                // Use proper HTTP redirect for Moleculer Web
+                res.writeHead(302, {
+                  Location: `${process.env.FRONTEND_URL}/login?error=oauth_failed`
+                });
+                return res.end();
               }
 
               const { token, user } = req.user;
 
-              // Redirect to frontend with token
-              res.redirect(
-                `${process.env.FRONTEND_URL}/auth/success?token=${token}`
-              );
+              // Redirect to frontend with token using proper HTTP redirect
+              res.writeHead(302, {
+                Location: `${process.env.FRONTEND_URL}/auth/success?token=${token}`
+              });
+              res.end();
             });
           },
         },
