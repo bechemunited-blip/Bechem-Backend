@@ -1,4 +1,4 @@
-// services/api.service.js - BUFC Backend API Gateway
+// services/api.service.js - BUFC Backend API Gateway (ENHANCED with OAuth)
 // Simplified from SRT's 3,818-line api.service.js
 "use strict";
 
@@ -6,6 +6,7 @@ require("dotenv").config();
 
 const ApiGateway = require("moleculer-web");
 const { MoleculerClientError } = require("moleculer").Errors;
+const passport = require("passport");
 
 module.exports = {
   name: "api",
@@ -53,6 +54,9 @@ module.exports = {
           "users.forgotPassword",
           "users.resetPassword",
           "users.verifyToken",
+          "users.refreshToken",
+          "users.verifyEmail",
+          "users.resendVerification",
         ],
         aliases: {
           "POST /register": "users.register",
@@ -60,8 +64,54 @@ module.exports = {
           "POST /forgot-password": "users.forgotPassword",
           "POST /reset-password": "users.resetPassword",
           "POST /verify-token": "users.verifyToken",
+          "POST /refresh-token": "users.refreshToken",
+          "POST /verify-email": "users.verifyEmail",
+          "POST /resend-verification": "users.resendVerification",
         },
         bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // ════════════════════════════════════════
+      // GOOGLE OAUTH ROUTES (NEW)
+      // ════════════════════════════════════════
+      {
+        path: "/api/auth/google",
+        
+        use: [passport.initialize()],
+
+        mappingPolicy: "restrict",
+        
+        aliases: {
+          // Initiate Google OAuth flow
+          "GET /": (req, res) => {
+            passport.authenticate("google", {
+              scope: ["profile", "email"],
+              session: false,
+            })(req, res);
+          },
+
+          // OAuth callback
+          "GET /callback": (req, res, next) => {
+            passport.authenticate("google", {
+              session: false,
+              failureRedirect: `${process.env.FRONTEND_URL}/login?error=oauth_failed`,
+            })(req, res, (err) => {
+              if (err) {
+                this.logger.error("Google OAuth error:", err);
+                return res.redirect(
+                  `${process.env.FRONTEND_URL}/login?error=oauth_failed`
+                );
+              }
+
+              const { token, user } = req.user;
+
+              // Redirect to frontend with token
+              res.redirect(
+                `${process.env.FRONTEND_URL}/auth/success?token=${token}`
+              );
+            });
+          },
+        },
       },
 
       // ════════════════════════════════════════
@@ -184,6 +234,19 @@ module.exports = {
       },
 
       // ════════════════════════════════════════
+      // EMAIL SERVICE STATS (Admin)
+      // ════════════════════════════════════════
+      {
+        path: "/api/admin/email",
+        authorization: true,
+        authentication: true,
+        whitelist: ["email.getStats"],
+        aliases: {
+          "GET /stats": "email.getStats",
+        },
+      },
+
+      // ════════════════════════════════════════
       // HEALTH CHECK
       // ════════════════════════════════════════
       {
@@ -220,6 +283,8 @@ module.exports = {
           service: "BUFC Backend",
           status: "running",
           timestamp: new Date().toISOString(),
+          version: "1.0.0-enhanced",
+          features: ["oauth", "email-retry", "rate-limiting"],
         };
       },
     },
@@ -267,9 +332,21 @@ module.exports = {
     },
   },
 
+  created() {
+    // Initialize Passport with Google OAuth strategy
+    try {
+      const passportConfig = require("../config/passport");
+      this.passport = passportConfig(this.broker);
+      this.logger.info("✅ Google OAuth strategy initialized");
+    } catch (error) {
+      this.logger.warn("⚠️ Google OAuth not configured:", error.message);
+    }
+  },
+
   started() {
     this.logger.info(
       `🟢 BUFC API Gateway listening on port ${this.settings.port}`
     );
+    this.logger.info("🔒 Enhanced with Google OAuth, Email Retry, and Rate Limiting");
   },
 };
