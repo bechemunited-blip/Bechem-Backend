@@ -149,39 +149,72 @@ module.exports = {
       {
         path: "/api/fixtures",
         whitelist: [
-          "fixture.getUpcoming",
-          "fixture.getResults",
-          "fixture.getLeagueTable",
-          "fixture.sync",
-        ],
-        aliases: {
-          "GET /upcoming": "fixture.getUpcoming",
-          "GET /results": "fixture.getResults",
-          "GET /table": "fixture.getLeagueTable",
-          "POST /sync": "fixture.sync",
-        },
+              "fixture.getUpcoming",
+              "fixture.getResults",
+              "fixture.getLeagueTable",
+              "fixture.getLive",
+              "fixture.getMatch",
+              "fixture.sync",
+            ],
+            aliases: {
+                "GET /upcoming": "fixture.getUpcoming",
+                "GET /results": "fixture.getResults",
+                "GET /table": "fixture.getLeagueTable",
+                "GET /live": "fixture.getLive",
+                "GET /match/:matchId": "fixture.getMatch",
+                "POST /sync": "fixture.sync",
+              },
+
         bodyParsers: { json: { limit: "1MB" } },
       },
 
-      // ════════════════════════════════════════
-      // NOTIFICATION ROUTES (Authenticated)
-      // ════════════════════════════════════════
+      //CONTACT ROUTES (Public submit, Admin list)
       {
-        path: "/api/notifications",
-        authorization: true,
-        authentication: true,
-        whitelist: [
-          "notifications.list",
-          "notifications.markAsRead",
-          "notifications.getUnreadCount",
+        path: "api/contacts",
+        whitelist : [
+          "contact.submit",
+          "contact.list",
+          "contact.get",
+          "contact.markAsRead",
+          "contact.markAsResponded",
+          "contact.getStats"
         ],
-        aliases: {
-          "GET /": "notifications.list",
-          "PATCH /read": "notifications.markAsRead",
-          "GET /unread-count": "notifications.getUnreadCount",
-        },
-        bodyParsers: { json: { limit: "1MB" } },
+         aliases: {
+          "POST /": "contact.submit",
+          "GET /": "contact.list",
+          "GET /stats": "contact.getStats",
+          "GET /:id": "contact.get",
+          "PATCH /:id/read": "contact.markAsRead",
+          "PATCH /:id/respond": "contact.markAsResponded"
+       }
+
       },
+
+      // ════════════════════════════════════════
+      // NOTIFICATIONS ROUTES (Authenticated)
+      // ════════════════════════════════════════
+{
+  path: "/api/notifications",
+  authorization: true,
+  authentication: true,
+  whitelist: [
+    "notifications.list",
+    "notifications.markAsRead",
+    "notifications.getUnreadCount",
+    "notifications.deleteNotification",
+    "notifications.getPreferences",
+    "notifications.updatePreferences"
+  ],
+  aliases: {
+    "GET /": "notifications.list",
+    "PATCH /read": "notifications.markAsRead",
+    "GET /unread-count": "notifications.getUnreadCount",
+    "DELETE /:id": "notifications.deleteNotification",
+    "GET /preferences": "notifications.getPreferences",
+    "PATCH /preferences": "notifications.updatePreferences"
+  },
+  bodyParsers: { json: { limit: "1MB" } },
+},
 
       // ════════════════════════════════════════
       // HEALTH CHECK
