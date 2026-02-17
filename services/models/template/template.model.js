@@ -46,6 +46,24 @@ module.exports = {
       "createdAt", "updatedAt",
     ],
   },
+
+  actions: {
+    findOne: {
+      async handler(ctx) {
+        const { query } = ctx.params;
+        const results = await this.adapter.find({ query, limit: 1 });
+        return results.length > 0 ? results[0] : null;
+      }
+    },
+
+    updateById: {
+      async handler(ctx) {
+        const { id, ...updates } = ctx.params;
+        return await this.adapter.updateById(id, { $set: updates });
+      }
+    }
+  },
+
   started() {
     this.logger.info("✅ BUFC Template model service started");
   },

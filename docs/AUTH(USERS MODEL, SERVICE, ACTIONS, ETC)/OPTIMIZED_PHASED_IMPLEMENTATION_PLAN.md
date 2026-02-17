@@ -1584,7 +1584,7 @@ Instead of creating/managing fixtures manually, the fixture service will:
 2. **Cache responses** to reduce API calls and costs
 3. **Provide clean REST endpoints** for frontend
 
-### 5.2 Fixture Service
++### 5.2 Fixture Service
 **File**: `services/fixture.service.js`
 
 ```javascript
