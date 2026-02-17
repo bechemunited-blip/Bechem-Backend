@@ -707,13 +707,16 @@ module.exports = {
     // ═══════════════════════════════════════════════
 
     listUsers: {
+      auth: "admin",
       params: {
-        page: { type: "number", optional: true, default: 1, min: 1 },
-        limit: { type: "number", optional: true, default: 20, min: 1, max: 100 },
+        page: { type: "number", optional: true, default: 1, positive: true, integer: true, convert: true },
+        limit: { type: "number", optional: true, default: 20, positive: true, integer: true, min: 1, max: 100, convert: true },
         role: { type: "string", optional: true, enum: ["admin", "fan"] },
       },
       async handler(ctx) {
-        const { page, limit, role } = ctx.params;
+        const page = parseInt(ctx.params.page) || 1;
+        const limit = parseInt(ctx.params.limit) || 20;
+        const { role } = ctx.params;
 
         // Build query
         const query = {};
@@ -732,6 +735,280 @@ module.exports = {
 
         // Get total count
         const total = await ctx.call("user.model.count", { query });
+
+        return {
+          success: true,
+          users: users.map((u) => this.sanitizeUser(u)),
+          pagination: {
+            page,
+            limit,
+            total,
+            pages: Math.ceil(total / limit),
+          },
+        };
+      },
+    },
+
+    // ═══════════════════════════════════════════════
+    // ADMIN: GET SINGLE USER BY ID
+    // ═══════════════════════════════════════════════
+
+    getUser: {
+      auth: "admin",
+      params: {
+        id: { type: "string", pattern: /^[0-9a-fA-F]{24}$/ },
+      },
+      async handler(ctx) {
+        const { id } = ctx.params;
+
+        const user = await ctx.call("user.model.get", { id });
+
+        if (!user) {
+          throw new MoleculerClientError(
+            "User not found",
+            404,
+            "USER_NOT_FOUND"
+          );
+        }
+
+        return {
+          success: true,
+          user: this.sanitizeUser(user),
+        };
+      },
+    },
+
+    // ═══════════════════════════════════════════════
+    // ADMIN: UPDATE ANY USER
+    // ═══════════════════════════════════════════════
+
+    updateUser: {
+      auth: "admin",
+      params: {
+        id: { type: "string", pattern: /^[0-9a-fA-F]{24}$/ },
+        name: { type: "string", optional: true, min: 2 },
+        email: { type: "email", optional: true },
+        firstName: { type: "string", optional: true },
+        lastName: { type: "string", optional: true },
+        phone: { type: "string", optional: true },
+        location: { type: "string", optional: true },
+        avatar: { type: "string", optional: true },
+        role: { type: "enum", values: ["admin", "fan"], optional: true },
+        isActive: { type: "boolean", optional: true, convert: true },
+      },
+      async handler(ctx) {
+        const { id, name, email, firstName, lastName, phone, location, avatar, role, isActive } = ctx.params;
+
+        // Check if user exists
+        const user = await ctx.call("user.model.get", { id });
+
+        if (!user) {
+          throw new MoleculerClientError(
+            "User not found",
+            404,
+            "USER_NOT_FOUND"
+          );
+        }
+
+        // If changing email, check if new email already exists
+        if (email && email !== user.email) {
+          const existingEmail = await ctx.call("user.model.findOne", {
+            query: { email: email.toLowerCase() },
+          });
+
+          if (existingEmail) {
+            throw new MoleculerClientError(
+              "Email already in use",
+              409,
+              "EMAIL_EXISTS"
+            );
+          }
+        }
+
+        // Build updates
+        const updates = {};
+        if (name) updates.name = name;
+        if (email) updates.email = email.toLowerCase();
+        if (firstName) updates.firstName = firstName;
+        if (lastName) updates.lastName = lastName;
+        if (phone) updates.phone = phone;
+        if (location) updates.location = location;
+        if (avatar) updates.avatar = avatar;
+        if (role) updates.role = role;
+        if (isActive !== undefined) updates.isActive = isActive;
+
+        // Update user
+        const updatedUser = await ctx.call("user.model.updateById", {
+          id,
+          ...updates,
+        });
+
+        this.logger.info(`Admin updated user: ${updatedUser.email}`);
+
+        return {
+          success: true,
+          message: "User updated successfully",
+          user: this.sanitizeUser(updatedUser),
+        };
+      },
+    },
+
+    // ═══════════════════════════════════════════════
+    // ADMIN: DELETE USER (Soft Delete)
+    // ═══════════════════════════════════════════════
+
+    deleteUser: {
+      auth: "admin",
+      params: {
+        id: { type: "string", pattern: /^[0-9a-fA-F]{24}$/ },
+      },
+      async handler(ctx) {
+        const { id } = ctx.params;
+
+        // Check if user exists
+        const user = await ctx.call("user.model.get", { id });
+
+        if (!user) {
+          throw new MoleculerClientError(
+            "User not found",
+            404,
+            "USER_NOT_FOUND"
+          );
+        }
+
+        // Prevent admin from deleting themselves
+        if (ctx.meta.user && ctx.meta.user.id === id) {
+          throw new MoleculerClientError(
+            "You cannot delete your own account",
+            400,
+            "CANNOT_DELETE_SELF"
+          );
+        }
+
+        // Soft delete (set isActive to false)
+        await ctx.call("user.model.updateById", {
+          id,
+          isActive: false,
+        });
+
+        this.logger.info(`Admin deleted user: ${user.email}`);
+
+        return {
+          success: true,
+          message: "User deleted successfully",
+        };
+      },
+    },
+
+    // ═══════════════════════════════════════════════
+    // ADMIN: GET USER STATISTICS
+    // ═══════════════════════════════════════════════
+
+    getStats: {
+      auth: "admin",
+      async handler(ctx) {
+        // Total users
+        const totalUsers = await ctx.call("user.model.count", { query: {} });
+
+        // Active users
+        const activeUsers = await ctx.call("user.model.count", {
+          query: { isActive: true },
+        });
+
+        // Users by role
+        const admins = await ctx.call("user.model.count", {
+          query: { role: "admin" },
+        });
+
+        const fans = await ctx.call("user.model.count", {
+          query: { role: "fan" },
+        });
+
+        // Verified users
+        const verifiedUsers = await ctx.call("user.model.count", {
+          query: { isEmailVerified: true },
+        });
+
+        // New users this month
+        const startOfMonth = new Date();
+        startOfMonth.setDate(1);
+        startOfMonth.setHours(0, 0, 0, 0);
+
+        const newThisMonth = await ctx.call("user.model.count", {
+          query: {
+            createdAt: { $gte: startOfMonth },
+          },
+        });
+
+        // New users this week
+        const startOfWeek = new Date();
+        startOfWeek.setDate(startOfWeek.getDate() - 7);
+
+        const newThisWeek = await ctx.call("user.model.count", {
+          query: {
+            createdAt: { $gte: startOfWeek },
+          },
+        });
+
+        return {
+          success: true,
+          stats: {
+            total: totalUsers,
+            active: activeUsers,
+            inactive: totalUsers - activeUsers,
+            admins,
+            fans,
+            verified: verifiedUsers,
+            unverified: totalUsers - verifiedUsers,
+            newThisMonth,
+            newThisWeek,
+          },
+        };
+      },
+    },
+
+    // ═══════════════════════════════════════════════
+    // ADMIN: SEARCH USERS
+    // ═══════════════════════════════════════════════
+
+    searchUsers: {
+      auth: "admin",
+      params: {
+        query: { type: "string", min: 1 },
+        role: { type: "enum", values: ["admin", "fan"], optional: true },
+        isActive: { type: "boolean", optional: true, convert: true },
+        page: { type: "number", optional: true, default: 1, positive: true, integer: true, convert: true },
+        limit: { type: "number", optional: true, default: 20, positive: true, integer: true, min: 1, max: 100, convert: true },
+      },
+      async handler(ctx) {
+        const { query, role, isActive } = ctx.params;
+        const page = parseInt(ctx.params.page) || 1;
+        const limit = parseInt(ctx.params.limit) || 20;
+
+        // Build search query
+        const searchQuery = {
+          $or: [
+            { email: { $regex: query, $options: "i" } },
+            { name: { $regex: query, $options: "i" } },
+          ],
+        };
+
+        if (role) searchQuery.role = role;
+        if (isActive !== undefined) searchQuery.isActive = isActive;
+
+        // Calculate pagination
+        const offset = (page - 1) * limit;
+
+        // Search users
+        const users = await ctx.call("user.model.find", {
+          query: searchQuery,
+          limit,
+          offset,
+          sort: "-createdAt",
+        });
+
+        // Get total count
+        const total = await ctx.call("user.model.count", { query: searchQuery });
 
         return {
           success: true,

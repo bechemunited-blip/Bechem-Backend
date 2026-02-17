@@ -250,6 +250,101 @@ module.exports = {
       },
 
       // ════════════════════════════════════════
+
+      // ════════════════════════════════════════
+      // ADMIN: USER MANAGEMENT ROUTES
+      // ════════════════════════════════════════
+      {
+        path: "/api/admin/users",
+        authorization: true,
+        authentication: true,
+        
+        whitelist: [
+          "users.listUsers",
+          "users.getUser",
+          "users.updateUser",
+          "users.deleteUser",
+          "users.getStats",
+          "users.searchUsers",
+        ],
+        
+        aliases: {
+          "GET /": "users.listUsers",
+          "GET /stats": "users.getStats",
+          "GET /search": "users.searchUsers",
+          "GET /:id": "users.getUser",
+          "PATCH /:id": "users.updateUser",
+          "DELETE /:id": "users.deleteUser",
+        },
+        
+        onBeforeCall(ctx, route, req) {
+          // Map URL params to context params
+          if (req.$params?.id) {
+            ctx.params.id = req.$params.id;
+          }
+          
+          // Map query parameters for pagination and filtering
+          if (req.query) {
+            if (req.query.page) ctx.params.page = req.query.page;
+            if (req.query.limit) ctx.params.limit = req.query.limit;
+            if (req.query.role) ctx.params.role = req.query.role;
+            if (req.query.query) ctx.params.query = req.query.query;
+            if (req.query.isActive !== undefined) ctx.params.isActive = req.query.isActive;
+          }
+        },
+        
+        bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // ════════════════════════════════════════
+      // ADMIN: TEMPLATE MANAGEMENT ROUTES
+      // ════════════════════════════════════════
+      {
+        path: "/api/admin/templates",
+        authorization: true,
+        authentication: true,
+        
+        whitelist: [
+          "template.list",
+          "template.get",
+          "template.getByName",
+          "template.create",
+          "template.update",
+          "template.delete",
+          "template.render",
+        ],
+        
+        aliases: {
+          "GET /": "template.list",
+          "GET /:id": "template.get",
+          "GET /name/:name": "template.getByName",
+          "POST /": "template.create",
+          "POST /render": "template.render",
+          "PATCH /:id": "template.update",
+          "DELETE /:id": "template.delete",
+        },
+        
+        onBeforeCall(ctx, route, req) {
+          // Map URL params to context params
+          if (req.$params?.id) {
+            ctx.params.id = req.$params.id;
+          }
+          if (req.$params?.name) {
+            ctx.params.name = req.$params.name;
+          }
+          
+          // Map query parameters for pagination and filtering
+          if (req.query) {
+            if (req.query.page) ctx.params.page = req.query.page;
+            if (req.query.limit) ctx.params.limit = req.query.limit;
+            if (req.query.type) ctx.params.type = req.query.type;
+            if (req.query.category) ctx.params.category = req.query.category;
+            if (req.query.isActive !== undefined) ctx.params.isActive = req.query.isActive;
+          }
+        },
+        
+        bodyParsers: { json: { limit: "1MB" } },
+      },
       // HEALTH CHECK
       // ════════════════════════════════════════
       {

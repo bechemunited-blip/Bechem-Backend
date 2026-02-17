@@ -15,6 +15,7 @@ module.exports = {
     // ═══════════════════════════════════════════════
 
     create: {
+      auth: "admin",
       params: {
         name: { type: "string" },
         subject: { type: "string" },
@@ -138,15 +139,16 @@ module.exports = {
 
     list: {
       params: {
-        page: { type: "number", optional: true, default: 1, min: 1 },
-        limit: { type: "number", optional: true, default: 20, min: 1, max: 100 },
+        page: { type: "number", optional: true, default: 1, positive: true, integer: true, convert: true },
+        limit: { type: "number", optional: true, default: 20, positive: true, integer: true, min: 1, max: 100, convert: true },
         type: { type: "string", optional: true },
         category: { type: "string", optional: true },
-        isActive: { type: "boolean", optional: true },
+        isActive: { type: "boolean", optional: true, convert: true },
       },
       async handler(ctx) {
-        const { page, limit, type, category, isActive } = ctx.params;
-
+        const page = parseInt(ctx.params.page) || 1;
+        const limit = parseInt(ctx.params.limit) || 20;
+        const { type, category, isActive } = ctx.params;
         // Build query
         const query = {};
         if (type) query.type = type;
@@ -185,6 +187,7 @@ module.exports = {
     // ═══════════════════════════════════════════════
 
     update: {
+      auth: "admin",
       params: {
         id: { type: "string" },
         subject: { type: "string", optional: true },
@@ -243,6 +246,7 @@ module.exports = {
     // ═══════════════════════════════════════════════
 
     delete: {
+      auth: "admin",
       params: {
         id: { type: "string" },
       },

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "BUFC Backend API",
-    "description": "Bechem United FC Official Website Backend - Moleculer Microservices\n\n✅ Implemented: Auth, User Profile, Health\n❌ Not Implemented: Contact, Community, Fixtures, Notifications",
+    "description": "Bechem United FC Official Website Backend - Moleculer Microservices\n\n\u2705 Implemented: Auth, User Profile, Admin User Management, Admin Template Management, Health\n\u274c Not Implemented: Contact, Community, Fixtures, Notifications",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -15,8 +15,12 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/health",
-              "host": ["{{base_url}}"],
-              "path": ["health"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
             }
           },
           "response": []
@@ -56,8 +60,13 @@
             },
             "url": {
               "raw": "{{base_url}}/auth/register",
-              "host": ["{{base_url}}"],
-              "path": ["auth", "register"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
             },
             "description": "Register new user account\n\n- Sends verification email\n- Default role: fan\n- Account starts unverified"
           },
@@ -93,8 +102,13 @@
             },
             "url": {
               "raw": "{{base_url}}/auth/login",
-              "host": ["{{base_url}}"],
-              "path": ["auth", "login"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
             },
             "description": "Login with email and password\n\nReturns JWT token (24h expiry)\n\nPossible errors:\n- 401 INVALID_CREDENTIALS\n- 403 ACCOUNT_INACTIVE\n- 403 EMAIL_NOT_VERIFIED (if fix applied)\n- 423 ACCOUNT_LOCKED (after 5 failed attempts)"
           },
@@ -130,8 +144,13 @@
             },
             "url": {
               "raw": "{{base_url}}/auth/verify-email",
-              "host": ["{{base_url}}"],
-              "path": ["auth", "verify-email"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "verify-email"
+              ]
             },
             "description": "Verify email with token from email\n\n- Token valid for 24 hours\n- Returns JWT token (auto-login)\n- Triggers welcome email"
           },
@@ -153,8 +172,13 @@
             },
             "url": {
               "raw": "{{base_url}}/auth/resend-verification",
-              "host": ["{{base_url}}"],
-              "path": ["auth", "resend-verification"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "resend-verification"
+              ]
             },
             "description": "Resend verification email\n\n- Generates new token\n- Doesn't reveal if email exists"
           },
@@ -176,8 +200,13 @@
             },
             "url": {
               "raw": "{{base_url}}/auth/forgot-password",
-              "host": ["{{base_url}}"],
-              "path": ["auth", "forgot-password"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "forgot-password"
+              ]
             },
             "description": "Request password reset\n\n- Sends email with reset token\n- Token valid for 1 hour\n- Doesn't reveal if email exists"
           },
@@ -199,8 +228,13 @@
             },
             "url": {
               "raw": "{{base_url}}/auth/reset-password",
-              "host": ["{{base_url}}"],
-              "path": ["auth", "reset-password"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "reset-password"
+              ]
             },
             "description": "Reset password with token\n\n- Token valid for 1 hour\n- Clears reset token after use\n- Sends confirmation email"
           },
@@ -222,8 +256,13 @@
             },
             "url": {
               "raw": "{{base_url}}/auth/verify-token",
-              "host": ["{{base_url}}"],
-              "path": ["auth", "verify-token"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "verify-token"
+              ]
             },
             "description": "Check if JWT token is valid\n\nReturns user info if valid"
           },
@@ -245,10 +284,15 @@
             },
             "url": {
               "raw": "{{base_url}}/auth/refresh-token",
-              "host": ["{{base_url}}"],
-              "path": ["auth", "refresh-token"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "refresh-token"
+              ]
             },
-            "description": "⚠️ NOT IMPLEMENTED\n\nRoute exists but action not in service"
+            "description": "\u26a0\ufe0f NOT IMPLEMENTED\n\nRoute exists but action not in service"
           },
           "response": []
         }
@@ -270,10 +314,15 @@
             ],
             "url": {
               "raw": "{{base_url}}/user/profile",
-              "host": ["{{base_url}}"],
-              "path": ["user", "profile"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "profile"
+              ]
             },
-            "description": "🔒 Auth Required\n\nGet current user profile"
+            "description": "\ud83d\udd12 Auth Required\n\nGet current user profile"
           },
           "response": []
         },
@@ -299,10 +348,15 @@
             },
             "url": {
               "raw": "{{base_url}}/user/profile",
-              "host": ["{{base_url}}"],
-              "path": ["user", "profile"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "profile"
+              ]
             },
-            "description": "🔒 Auth Required\n\nUpdate user profile\n\nEditable fields:\n- name\n- avatar"
+            "description": "\ud83d\udd12 Auth Required\n\nUpdate user profile\n\nEditable fields:\n- name\n- avatar"
           },
           "response": []
         },
@@ -328,10 +382,15 @@
             },
             "url": {
               "raw": "{{base_url}}/user/change-password",
-              "host": ["{{base_url}}"],
-              "path": ["user", "change-password"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "change-password"
+              ]
             },
-            "description": "🔒 Auth Required\n\nChange password (requires current password)"
+            "description": "\ud83d\udd12 Auth Required\n\nChange password (requires current password)"
           },
           "response": []
         },
@@ -348,10 +407,463 @@
             ],
             "url": {
               "raw": "{{base_url}}/user/logout",
-              "host": ["{{base_url}}"],
-              "path": ["user", "logout"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "logout"
+              ]
             },
-            "description": "🔒 Auth Required\n\nLogout (JWT is stateless, handled client-side)"
+            "description": "\ud83d\udd12 Auth Required\n\nLogout (JWT is stateless, handled client-side)"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Admin - User Management",
+      "item": [
+        {
+          "name": "List All Users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/users?page=1&limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "role",
+                  "value": "admin",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List all users with pagination\n\n**Admin only**\n\nQuery params:\n- page: Page number (default: 1)\n- limit: Items per page (default: 20, max: 100)\n- role: Filter by role (admin/fan)"
+          },
+          "response": []
+        },
+        {
+          "name": "Get User Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/users/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "stats"
+              ]
+            },
+            "description": "Get user statistics for admin dashboard\n\n**Admin only**\n\nReturns:\n- Total users\n- Active/inactive counts\n- Admins/fans counts\n- Verified/unverified counts\n- New users this week/month"
+          },
+          "response": []
+        },
+        {
+          "name": "Search Users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/users/search?query=john",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "john"
+                },
+                {
+                  "key": "role",
+                  "value": "fan",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Search users by email or name\n\n**Admin only**\n\nQuery params:\n- query: Search term (required)\n- role: Filter by role (optional)\n- isActive: Filter by status (optional)\n- page: Page number (optional)\n- limit: Items per page (optional)"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Single User",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "Get detailed user information by ID\n\n**Admin only**\n\nUse {{user_id}} environment variable or replace with actual user ID"
+          },
+          "response": []
+        },
+        {
+          "name": "Update User",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Name\",\n  \"email\": \"newemail@example.com\",\n  \"role\": \"admin\",\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "Update any user's information\n\n**Admin only**\n\nCan update:\n- name: User's full name\n- email: Email address (must be unique)\n- role: admin or fan\n- isActive: Account status (true/false)"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete User (Soft Delete)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "Soft delete user (sets isActive to false)\n\n**Admin only**\n\nNote: Cannot delete your own account"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Admin - Template Management",
+      "item": [
+        {
+          "name": "List All Templates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/templates?page=1&limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "templates"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "type",
+                  "value": "email",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "transactional",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "true",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List all email templates\n\n**Admin only**\n\nQuery params:\n- page: Page number\n- limit: Items per page\n- type: Filter by type (email)\n- category: Filter by category (transactional/notification/marketing)\n- isActive: Filter by status"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Template by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/templates/{{template_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "templates",
+                "{{template_id}}"
+              ]
+            },
+            "description": "Get template details by ID\n\n**Admin only**"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Template by Name",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/templates/name/email_verification",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "templates",
+                "name",
+                "email_verification"
+              ]
+            },
+            "description": "Get template by name\n\n**Admin only**\n\nReplace 'email_verification' with actual template name"
+          },
+          "response": []
+        },
+        {
+          "name": "Create Template",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"test_template\",\n  \"subject\": \"Test Email Subject\",\n  \"content\": \"Hello {{name}}, welcome to {{club_name}}!\",\n  \"type\": \"email\",\n  \"category\": \"transactional\",\n  \"variables\": [\n    {\"name\": \"name\", \"required\": true},\n    {\"name\": \"club_name\", \"required\": false, \"defaultValue\": \"BUFC\"}\n  ],\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "templates"
+              ]
+            },
+            "description": "Create new email template\n\n**Admin only**\n\nRequired fields:\n- name: Unique template name\n- subject: Email subject line\n- content: Template content (use {{variable}} for placeholders)\n- type: email\n- category: transactional/notification/marketing"
+          },
+          "response": []
+        },
+        {
+          "name": "Update Template",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Updated Subject\",\n  \"content\": \"Updated content with {{variable}}\",\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/templates/{{template_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "templates",
+                "{{template_id}}"
+              ]
+            },
+            "description": "Update existing template\n\n**Admin only**\n\nCannot update system templates"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Template",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/templates/{{template_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "templates",
+                "{{template_id}}"
+              ]
+            },
+            "description": "Delete template\n\n**Admin only**\n\nCannot delete system templates"
+          },
+          "response": []
+        },
+        {
+          "name": "Render Template (Preview)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"templateName\": \"email_verification\",\n  \"variables\": {\n    \"name\": \"John Doe\",\n    \"verificationLink\": \"https://example.com/verify/token123\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/templates/render",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "admin",
+                "templates",
+                "render"
+              ]
+            },
+            "description": "Render template with variables for preview\n\n**Admin only**\n\nReturns rendered subject and content"
           },
           "response": []
         }
@@ -361,49 +873,62 @@
       "name": "4. NOT IMPLEMENTED",
       "item": [
         {
-          "name": "⚠️ Contact Service (Missing)",
+          "name": "\u26a0\ufe0f Contact Service (Missing)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
               "raw": "{{base_url}}/contact",
-              "host": ["{{base_url}}"],
-              "path": ["contact"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contact"
+              ]
             },
-            "description": "❌ Service file doesn't exist\n\nExpected endpoints:\n- POST /contact (submit)\n- GET /contact (list - admin)\n- GET /contact/:id (get - admin)\n- PATCH /contact/:id/read (mark read - admin)"
+            "description": "\u274c Service file doesn't exist\n\nExpected endpoints:\n- POST /contact (submit)\n- GET /contact (list - admin)\n- GET /contact/:id (get - admin)\n- PATCH /contact/:id/read (mark read - admin)"
           },
           "response": []
         },
         {
-          "name": "⚠️ Community Service (Missing)",
+          "name": "\u26a0\ufe0f Community Service (Missing)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
               "raw": "{{base_url}}/community",
-              "host": ["{{base_url}}"],
-              "path": ["community"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "community"
+              ]
             },
-            "description": "❌ Service file doesn't exist\n\nExpected endpoints:\n- GET /community (list)\n- GET /community/:id (get)\n- GET /community/category/:category (filter)\n- POST /community (create - admin)\n- PATCH /community/:id (update - admin)\n- DELETE /community/:id (delete - admin)\n- POST /community/:id/publish (publish - admin)"
+            "description": "\u274c Service file doesn't exist\n\nExpected endpoints:\n- GET /community (list)\n- GET /community/:id (get)\n- GET /community/category/:category (filter)\n- POST /community (create - admin)\n- PATCH /community/:id (update - admin)\n- DELETE /community/:id (delete - admin)\n- POST /community/:id/publish (publish - admin)"
           },
           "response": []
         },
         {
-          "name": "⚠️ Fixtures Service (Missing)",
+          "name": "\u26a0\ufe0f Fixtures Service (Missing)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
               "raw": "{{base_url}}/fixtures/upcoming",
-              "host": ["{{base_url}}"],
-              "path": ["fixtures", "upcoming"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fixtures",
+                "upcoming"
+              ]
             },
-            "description": "❌ Service file doesn't exist\n\nExpected endpoints:\n- GET /fixtures/upcoming\n- GET /fixtures/results\n- GET /fixtures/table\n- POST /fixtures/sync (admin)"
+            "description": "\u274c Service file doesn't exist\n\nExpected endpoints:\n- GET /fixtures/upcoming\n- GET /fixtures/results\n- GET /fixtures/table\n- POST /fixtures/sync (admin)"
           },
           "response": []
         },
         {
-          "name": "⚠️ Notifications Service (Missing)",
+          "name": "\u26a0\ufe0f Notifications Service (Missing)",
           "request": {
             "method": "GET",
             "header": [
@@ -415,10 +940,14 @@
             ],
             "url": {
               "raw": "{{base_url}}/notifications",
-              "host": ["{{base_url}}"],
-              "path": ["notifications"]
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "notifications"
+              ]
             },
-            "description": "❌ Service file doesn't exist\n\nExpected endpoints:\n- GET /notifications (list - auth)\n- PATCH /notifications/read (mark read - auth)\n- GET /notifications/unread-count (count - auth)"
+            "description": "\u274c Service file doesn't exist\n\nExpected endpoints:\n- GET /notifications (list - auth)\n- PATCH /notifications/read (mark read - auth)\n- GET /notifications/unread-count (count - auth)"
           },
           "response": []
         }
