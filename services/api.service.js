@@ -140,31 +140,6 @@ module.exports = {
       },
 
       // ════════════════════════════════════════
-      // CONTACT ROUTES (Public submit, Admin list)
-      // ════════════════════════════════════════
-      {
-        path: "/api/contact",
-        whitelist: [
-          "contact.submit",
-          "contact.list",
-          "contact.get",
-          "contact.markAsRead",
-        ],
-        aliases: {
-          "POST /": "contact.submit",
-          "GET /": "contact.list",
-          "GET /:id": "contact.get",
-          "PATCH /:id/read": "contact.markAsRead",
-        },
-        onBeforeCall(ctx, route, req) {
-          if (req.$params && req.$params.id) {
-            ctx.params.id = req.$params.id;
-          }
-        },
-        bodyParsers: { json: { limit: "1MB" } },
-      },
-
-      // ════════════════════════════════════════
       // COMMUNITY CSR ROUTES
       // ════════════════════════════════════════
       {
@@ -207,7 +182,6 @@ module.exports = {
               "fixture.getLeagueTable",
               "fixture.getLive",
               "fixture.getMatch",
-              "fixture.sync",
             ],
             aliases: {
                 "GET /upcoming": "fixture.getUpcoming",
@@ -215,59 +189,114 @@ module.exports = {
                 "GET /table": "fixture.getLeagueTable",
                 "GET /live": "fixture.getLive",
                 "GET /match/:matchId": "fixture.getMatch",
-                "POST /sync": "fixture.sync",
               },
 
         bodyParsers: { json: { limit: "1MB" } },
       },
 
-      //CONTACT ROUTES (Public submit, Admin list)
       {
-        path: "api/contacts",
-        whitelist : [
-          "contact.submit",
+          path: "/api/admin/fixtures",
+          authentication: true,   
+          authorization: true,    
+          whitelist: ["fixture.sync", "fixture.checkAPI"],  
+          aliases: {
+            "POST /sync": "fixture.sync",
+            "GET /health": "fixture.checkAPI",  
+          },
+          bodyParsers: { json: { limit: "1MB" } },
+    },
+
+      // CONTACT - Public (submit only)
+      {
+        path: "/api/contacts",
+        authorization: false,
+        authentication: false,
+        whitelist: ["contact.submit"],
+        aliases: {
+          "POST /": "contact.submit",
+        },
+        bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // CONTACT - Admin protected (list, get, update status)
+      {
+        path: "/api/admin/contacts",
+        authentication: true,
+        authorization: true,
+        whitelist: [
           "contact.list",
           "contact.get",
           "contact.markAsRead",
           "contact.markAsResponded",
-          "contact.getStats"
+          "contact.getStats",
         ],
-         aliases: {
-          "POST /": "contact.submit",
+        aliases: {
           "GET /": "contact.list",
           "GET /stats": "contact.getStats",
           "GET /:id": "contact.get",
           "PATCH /:id/read": "contact.markAsRead",
-          "PATCH /:id/respond": "contact.markAsResponded"
-       }
-
+          "PATCH /:id/respond": "contact.markAsResponded",
+        },
+        onBeforeCall(ctx, route, req) {
+          if (req.$params && req.$params.id) {
+            ctx.params.id = req.$params.id;
+          }
+        },
+        bodyParsers: { json: { limit: "1MB" } },
       },
 
       // ════════════════════════════════════════
       // NOTIFICATIONS ROUTES (Authenticated)
       // ════════════════════════════════════════
-{
-  path: "/api/notifications",
-  authorization: true,
-  authentication: true,
-  whitelist: [
-    "notifications.list",
-    "notifications.markAsRead",
-    "notifications.getUnreadCount",
-    "notifications.deleteNotification",
-    "notifications.getPreferences",
-    "notifications.updatePreferences"
-  ],
-  aliases: {
-    "GET /": "notifications.list",
-    "PATCH /read": "notifications.markAsRead",
-    "GET /unread-count": "notifications.getUnreadCount",
-    "DELETE /:id": "notifications.deleteNotification",
-    "GET /preferences": "notifications.getPreferences",
-    "PATCH /preferences": "notifications.updatePreferences"
-  },
-  bodyParsers: { json: { limit: "1MB" } },
-},
+      {
+        path: "/api/notifications",
+        authorization: true,
+        authentication: true,
+        mappingPolicy: "restrict",
+        whitelist: [
+          "notifications.list",
+          "notifications.markAsRead",
+          "notifications.getUnreadCount",
+          "notifications.deleteNotification",
+          "notifications.getPreferences",
+          "notifications.updatePreferences",
+        ],
+        aliases: {
+          "GET /": "notifications.list",
+          "GET /unread-count": "notifications.getUnreadCount",
+          "GET /preferences": "notifications.getPreferences",
+          "PATCH /read": "notifications.markAsRead",
+          "PATCH /preferences": "notifications.updatePreferences",
+          "DELETE /:id": "notifications.deleteNotification",
+        },
+        onBeforeCall(ctx, route, req) {
+          if (req.$params && req.$params.id) {
+            ctx.params.id = req.$params.id;
+          }
+        },
+        bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // ════════════════════════════════════════
+      // ADMIN: NOTIFICATION MANAGEMENT ROUTES
+      // ════════════════════════════════════════
+      // {
+      //   path: "/api/admin/notifications",
+      //   authorization: true,
+      //   authentication: true,
+      //   mappingPolicy: "restrict",
+      //   whitelist: [
+      //     "notifications.create",
+      //     "notifications.createBulk",
+      //     "notifications.cleanupExpired",
+      //   ],
+      //   aliases: {
+      //     "POST /create": "notifications.create",
+      //     "POST /bulk": "notifications.createBulk",
+      //     "DELETE /expired": "notifications.cleanupExpired",
+      //   },
+      //   bodyParsers: { json: { limit: "1MB" } },
+      // },
 
       // ════════════════════════════════════════
       // EMAIL SERVICE STATS (Admin)
@@ -452,13 +481,28 @@ module.exports = {
      */
     async authorize(ctx, route, req) {
       const user = ctx.meta.user;
-      if (route.opts?.authorization && !user) {
+
+      // Require authentication on protected routes
+      if (route.authorization && !user) {
         throw new MoleculerClientError(
           "Authentication required",
           401,
           "UNAUTHORIZED"
         );
       }
+
+      // Require admin role for all /api/admin/* routes
+      const pathname = req.parsedUrl?.pathname ?? req.url ?? "";
+      if (pathname.startsWith("/api/admin/")) {
+        if (!user || user.role !== "admin") {
+          throw new MoleculerClientError(
+            "Access denied. Admin privileges required.",
+            403,
+            "FORBIDDEN"
+          );
+        }
+      }
+
       return user;
     },
   },

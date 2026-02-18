@@ -196,6 +196,8 @@ module.exports = {
       "oauthProvider",
       "isEmailVerified",
       "isActive",
+      "loginAttempts",
+      "lockUntil",
       "lastLogin",
       "createdAt",
       "updatedAt",

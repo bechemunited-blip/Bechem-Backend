@@ -198,23 +198,29 @@ module.exports = {
 
         try {
           if (markAll) {
-            // Mark all user's notifications as read
-            const updated = await ctx.call("notification.model.updateMany", {
+            // Find all unread notifications for this user
+            const unread = await ctx.call("notification.model.find", {
               query: { userId, isRead: false },
-              update: { 
-                $set: { 
-                  isRead: true, 
-                  readAt: new Date() 
-                } 
-              },
+              fields: ["_id"],
             });
+
+            // Update each one individually
+            await Promise.all(
+              unread.map((n) =>
+                ctx.call("notification.model.update", {
+                  id: n._id.toString(),
+                  isRead: true,
+                  readAt: new Date(),
+                })
+              )
+            );
 
             this.logger.info(`📖 User ${userId} marked all notifications as read`);
 
             return {
               success: true,
               message: "All notifications marked as read",
-              data: { updatedCount: updated.modifiedCount || 0 },
+              data: { updatedCount: unread.length },
             };
           } else if (notificationId) {
             // Mark specific notification as read
@@ -371,12 +377,11 @@ module.exports = {
         }
 
         try {
-          let preferences = await ctx.call(
-            "notificationPreference.model.findOne",
-            {
-              query: { userId },
-            }
-          );
+          const results = await ctx.call("notificationPreference.model.find", {
+            query: { userId },
+            limit: 1,
+          });
+          let preferences = results[0] || null;
 
           // Create default preferences if none exist
           if (!preferences) {
@@ -434,12 +439,11 @@ module.exports = {
 
         try {
           // Find existing preferences
-          let preferences = await ctx.call(
-            "notificationPreference.model.findOne",
-            {
-              query: { userId },
-            }
-          );
+          const results = await ctx.call("notificationPreference.model.find", {
+            query: { userId },
+            limit: 1,
+          });
+          let preferences = results[0] || null;
 
           // Create if doesn't exist
           if (!preferences) {
@@ -496,7 +500,7 @@ module.exports = {
      * Called by other services to create notifications
      */
     create: {
-      visibility: "public",
+      visibility: "published",
       params: {
         userId: { type: "string" },
         type: { 
@@ -532,12 +536,11 @@ module.exports = {
 
         try {
           // Get user's notification preferences
-          const preferences = await ctx.call(
-            "notificationPreference.model.findOne",
-            {
-              query: { userId: params.userId },
-            }
-          );
+          const prefResults = await ctx.call("notificationPreference.model.find", {
+            query: { userId: params.userId },
+            limit: 1,
+          });
+          const preferences = prefResults[0] || null;
 
           // Check if user has muted notifications
           if (preferences?.muteAll) {
@@ -568,20 +571,22 @@ module.exports = {
           }
 
           // Create notification
-          const notification = await ctx.call("notification.model.create", {
-            userId: params.userId,
-            type: params.type,
-            title: params.title,
-            message: params.message,
-            actionUrl: params.actionUrl,
-            actionLabel: params.actionLabel,
-            relatedEntityType: params.relatedEntityType,
-            relatedEntityId: params.relatedEntityId,
-            priority: params.priority || "normal",
-            channels,
-            expiresAt,
-            metadata: params.metadata,
-            createdBy: params.createdBy,
+          const notification = await ctx.call("notification.model.insert", {
+            entity: {
+              userId: params.userId,
+              type: params.type,
+              title: params.title,
+              message: params.message,
+              actionUrl: params.actionUrl,
+              actionLabel: params.actionLabel,
+              relatedEntityType: params.relatedEntityType,
+              relatedEntityId: params.relatedEntityId,
+              priority: params.priority || "normal",
+              channels,
+              expiresAt,
+              metadata: params.metadata,
+              createdBy: params.createdBy,
+            },
           });
 
           this.logger.info(
@@ -625,7 +630,7 @@ module.exports = {
      * Useful for system announcements
      */
     createBulk: {
-      visibility: "public",
+      visibility: "published",
       params: {
         userIds: { type: "array", items: "string" },
         type: { 
@@ -696,7 +701,7 @@ module.exports = {
      * Create default notification preferences for a user
      */
     createDefaultPreferences: {
-      visibility: "public",
+      visibility: "published",
       params: {
         userId: { type: "string" },
       },
@@ -705,46 +710,18 @@ module.exports = {
 
         try {
           const preferences = await ctx.call(
-            "notificationPreference.model.create",
+            "notificationPreference.model.insert",
             {
-              userId,
-              system: {
-                inApp: true,
-                email: true,
-                push: false,
+              entity: {
+                userId,
+                system: { inApp: true, email: true, push: false },
+                matchReminders: { enabled: true, inApp: true, email: true, push: false, reminderHours: 24 },
+                matchResults: { enabled: true, inApp: true, email: false, push: false },
+                communityUpdates: { enabled: true, inApp: true, email: false, push: false },
+                contactResponses: { enabled: true, inApp: true, email: true, push: false },
+                adminAlerts: { enabled: true, inApp: true, email: true, push: false },
+                muteAll: false,
               },
-              matchReminders: {
-                enabled: true,
-                inApp: true,
-                email: true,
-                push: false,
-                reminderHours: 24,
-              },
-              matchResults: {
-                enabled: true,
-                inApp: true,
-                email: false,
-                push: false,
-              },
-              communityUpdates: {
-                enabled: true,
-                inApp: true,
-                email: false,
-                push: false,
-              },
-              contactResponses: {
-                enabled: true,
-                inApp: true,
-                email: true,
-                push: false,
-              },
-              adminAlerts: {
-                enabled: true,
-                inApp: true,
-                email: true,
-                push: false,
-              },
-              muteAll: false,
             }
           );
 
@@ -769,22 +746,29 @@ module.exports = {
      * ADMIN or SYSTEM
      */
     cleanupExpired: {
-      visibility: "public",
+      visibility: "published",
       async handler(ctx) {
         try {
-          const result = await ctx.call("notification.model.removeMany", {
-            query: {
-              expiresAt: { $lt: new Date() },
-            },
+          // Find all expired notifications
+          const expired = await ctx.call("notification.model.find", {
+            query: { expiresAt: { $lt: new Date() } },
+            fields: ["_id"],
           });
 
-          this.logger.info(
-            `🧹 Cleaned up ${result.deletedCount || 0} expired notifications`
+          // Remove each one
+          await Promise.all(
+            expired.map((n) =>
+              ctx.call("notification.model.remove", { id: n._id.toString() })
+            )
           );
+
+          const deletedCount = expired.length;
+
+          this.logger.info(`🧹 Cleaned up ${deletedCount} expired notifications`);
 
           return {
             success: true,
-            data: { deletedCount: result.deletedCount || 0 },
+            data: { deletedCount },
           };
         } catch (error) {
           this.logger.error("Failed to cleanup expired notifications:", error);
@@ -845,16 +829,19 @@ module.exports = {
      */
     "user.registered": {
       async handler(ctx) {
-        const { userId, firstName, email } = ctx.params;
+        const { userId, name, firstName, email } = ctx.params;
+
+        // auth service emits `name`, handle both just in case
+        const displayName = firstName || name || "there";
 
         this.logger.info(`👋 Creating welcome notification for user ${userId}`);
 
         await this.actions.create(
           {
-            userId,
+            userId: userId.toString(),
             type: "welcome",
             title: "Welcome to Bechem United FC! ⚽",
-            message: `Hi ${firstName}! Welcome to the official Bechem United FC platform. Stay updated with match fixtures, results, and community initiatives.`,
+            message: `Hi ${displayName}! Welcome to the official Bechem United FC platform. Stay updated with match fixtures, results, and community initiatives.`,
             priority: "normal",
             actionUrl: "/profile",
             actionLabel: "Complete Your Profile",
@@ -864,7 +851,7 @@ module.exports = {
 
         // Create default preferences
         await this.actions.createDefaultPreferences(
-          { userId },
+          { userId: userId.toString() },
           { parentCtx: ctx }
         );
       },
@@ -875,9 +862,11 @@ module.exports = {
      */
     "contact.responded": {
       async handler(ctx) {
-        const { submissionId, userId, firstName } = ctx.params;
+        const { submissionId, userId, firstName, name } = ctx.params;
 
         if (!userId) return;
+
+        const displayName = firstName || name || "there";
 
         this.logger.info(
           `📧 Creating notification for contact response to user ${userId}`
@@ -885,10 +874,10 @@ module.exports = {
 
         await this.actions.create(
           {
-            userId,
+            userId: userId.toString(),
             type: "contact_response",
             title: "We've responded to your message",
-            message: `Hi ${firstName}, we've responded to your contact form submission. Check your email for details.`,
+            message: `Hi ${displayName}, we've responded to your contact form submission. Check your email for details.`,
             priority: "normal",
             relatedEntityType: "contact",
             relatedEntityId: submissionId,
@@ -948,25 +937,57 @@ module.exports = {
         const { notificationId, userId, type, title, message, channels } =
           ctx.params;
 
-        if (channels.email) {
+        if (!channels.email) return;
+
+        try {
           this.logger.info(
-            `📧 Email notification requested for notification ${notificationId}`
+            `📧 Sending email notification to user ${userId} for notification ${notificationId}`
           );
 
-          // TODO: Integrate with email service when available
-          // await ctx.call("email.sendNotification", {
-          //   userId,
-          //   notificationId,
-          //   subject: title,
-          //   message,
-          // });
+          // Look up the user to get their email address
+          const user = await ctx.call("users.getUser", { id: userId });
 
-          // Mark email as sent
+          if (!user || !user.data?.email) {
+            this.logger.warn(`⚠️ Could not find email for user ${userId}, skipping email notification`);
+            return;
+          }
+
+          const userEmail = user.data.email;
+          const userName = user.data.firstName || user.data.name || "there";
+
+          // Send the notification email
+          await ctx.call("email.send", {
+            to: userEmail,
+            subject: title,
+            html: `
+              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <div style="background-color: #1a1a2e; padding: 20px; text-align: center;">
+                  <h1 style="color: #f5a623; margin: 0;">Bechem United FC</h1>
+                </div>
+                <div style="padding: 30px; background-color: #ffffff;">
+                  <p style="color: #333333; font-size: 16px;">Hi ${userName},</p>
+                  <p style="color: #333333; font-size: 16px;">${message}</p>
+                </div>
+                <div style="background-color: #f5f5f5; padding: 15px; text-align: center;">
+                  <p style="color: #999999; font-size: 12px; margin: 0;">
+                    You're receiving this because you have email notifications enabled.
+                  </p>
+                </div>
+              </div>
+            `,
+          });
+
+          // Mark email as sent on the notification record
           await ctx.call("notification.model.update", {
             id: notificationId,
             emailSent: true,
             emailSentAt: new Date(),
           });
+
+          this.logger.info(`✅ Email notification sent to ${userEmail} for notification ${notificationId}`);
+        } catch (error) {
+          this.logger.error(`❌ Failed to send email notification for ${notificationId}:`, error);
+          // Don't rethrow — a failed email shouldn't crash the notification flow
         }
       },
     },

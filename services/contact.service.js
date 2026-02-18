@@ -40,46 +40,87 @@ module.exports = {
       },
       async handler(ctx) {
         const { firstName, lastName, email, phone, message } = ctx.params;
+        let submission;
 
         try {
-          // Create submission
-          const submission = await ctx.call("contactSubmission.model.create", {
-            firstName,
-            lastName,
-            email,
-            phone,
-            message,
-            status: "new",
+          // Check for a duplicate submission from the same email within the last 24 hours
+          const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+          const duplicates = await ctx.call("contactSubmission.model.find", {
+            query: { email: email.toLowerCase(), createdAt: { $gte: since } },
           });
+          const existing = duplicates && duplicates.length > 0 ? duplicates[0] : null;
 
-          // Emit event for email notification (if email service exists)
-          ctx.emit("contact.submitted", {
-            submissionId: submission._id.toString(),
-            firstName,
-            lastName,
-            email,
-            message,
+          if (existing) {
+            throw new MoleculerClientError(
+              "A submission from this email already exists. Please wait 24 hours before submitting again.",
+              409,
+              "DUPLICATE_SUBMISSION"
+            );
+          }
+
+          // Create submission
+          submission = await ctx.call("contactSubmission.model.insert", {
+            entity: {
+              firstName,
+              lastName,
+              email: email.toLowerCase(),
+              phone,
+              message,
+              status: "new",
+            },
           });
 
           this.logger.info(
             `📧 New contact submission from ${firstName} ${lastName} (${email})`
           );
-
-          return {
-            success: true,
-            message:
-              "Thank you for contacting Bechem United FC! We'll get back to you soon.",
-            submissionId: submission._id.toString(),
-          };
         } catch (error) {
           this.logger.error("Failed to create contact submission:", error);
+
+          // Re-throw MoleculerClientErrors as-is (covers DUPLICATE_SUBMISSION etc.)
+          if (error.name === "MoleculerClientError") throw error;
+
+          // Mongo duplicate key error
+          if (error.code === 11000) {
+            throw new MoleculerClientError(
+              "You have already submitted this form.",
+              400,
+              "DUPLICATE_SUBMISSION",
+              { field: Object.keys(error.keyPattern || {})[0] }
+            );
+          }
+
+          // Mongoose validation error
+          if (error.name === "ValidationError") {
+            throw new MoleculerClientError(
+              "Invalid form data. Please check your inputs.",
+              400,
+              "VALIDATION_ERROR",
+              { errors: error.errors }
+            );
+          }
+
+          // Everything else — include the real message so it's not invisible
           throw new MoleculerClientError(
-            "Failed to submit contact form. Please try again.",
+            `Failed to submit contact form: ${error.message}`,
             500,
-            "SUBMISSION_FAILED",
-            { error: error.message }
+            "SUBMISSION_FAILED"
           );
         }
+
+        // Emit OUTSIDE try/catch so a failed email never kills a successful submission
+        ctx.emit("contact.submitted", {
+          submissionId: submission._id.toString(),
+          firstName,
+          lastName,
+          email,
+          message,
+        });
+
+        return {
+          success: true,
+          message: "Thank you for contacting Bechem United FC! We'll get back to you soon.",
+          submissionId: submission._id.toString(),
+        };
       },
     },
 
@@ -113,7 +154,7 @@ module.exports = {
       },
       async handler(ctx) {
         // Check if user is admin
-        if (!ctx.meta.user || ctx.meta.user.userType !== "admin") {
+        if (!ctx.meta.user || ctx.meta.user.role !== "admin") {
           throw new MoleculerClientError(
             "Access denied. Admin privileges required.",
             403,
@@ -191,7 +232,7 @@ module.exports = {
       },
       async handler(ctx) {
         // Check if user is admin
-        if (!ctx.meta.user || ctx.meta.user.userType !== "admin") {
+        if (!ctx.meta.user || ctx.meta.user.role !== "admin") {
           throw new MoleculerClientError(
             "Access denied. Admin privileges required.",
             403,
@@ -247,7 +288,7 @@ module.exports = {
       },
       async handler(ctx) {
         // Check if user is admin
-        if (!ctx.meta.user || ctx.meta.user.userType !== "admin") {
+        if (!ctx.meta.user || ctx.meta.user.role !== "admin") {
           throw new MoleculerClientError(
             "Access denied. Admin privileges required.",
             403,
@@ -324,7 +365,7 @@ module.exports = {
       },
       async handler(ctx) {
         // Check if user is admin
-        if (!ctx.meta.user || ctx.meta.user.userType !== "admin") {
+        if (!ctx.meta.user || ctx.meta.user.role !== "admin") {
           throw new MoleculerClientError(
             "Access denied. Admin privileges required.",
             403,
@@ -392,7 +433,7 @@ module.exports = {
       rest: "GET /stats",
       async handler(ctx) {
         // Check if user is admin
-        if (!ctx.meta.user || ctx.meta.user.userType !== "admin") {
+        if (!ctx.meta.user || ctx.meta.user.role !== "admin") {
           throw new MoleculerClientError(
             "Access denied. Admin privileges required.",
             403,

@@ -54,15 +54,17 @@ module.exports = {
         }
 
         // Create template
-        const template = await ctx.call("template.model.create", {
-          name,
-          subject,
-          content,
-          type,
-          category,
-          variables: variables || [],
-          isActive: isActive !== undefined ? isActive : true,
-          isSystem: false,
+        const template = await ctx.call("template.model.insert", {
+          entity: {
+            name,
+            subject,
+            content,
+            type,
+            category,
+            variables: variables || [],
+            isActive: isActive !== undefined ? isActive : true,
+            isSystem: false,
+          },
         });
 
         this.logger.info(`✅ Template created: ${name}`);

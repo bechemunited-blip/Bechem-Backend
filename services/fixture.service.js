@@ -293,7 +293,7 @@ module.exports = {
       rest: "POST /sync",
       async handler(ctx) {
         // Check if user is admin
-        if (!ctx.meta.user || ctx.meta.user.userType !== "admin") {
+        if (!ctx.meta.user || ctx.meta.user.role !== "admin") {
           throw new MoleculerClientError(
             "Access denied. Admin privileges required.",
             403,
@@ -336,7 +336,7 @@ module.exports = {
       rest: "GET /health",
       async handler(ctx) {
         // Check if user is admin
-        if (!ctx.meta.user || ctx.meta.user.userType !== "admin") {
+        if (!ctx.meta.user || ctx.meta.user.role !== "admin") {
           throw new MoleculerClientError(
             "Access denied. Admin privileges required.",
             403,
@@ -480,26 +480,29 @@ module.exports = {
     /**
      * Format league standings from API
      */
-    formatStandings(apiResponse) {
-      if (!apiResponse?.data?.competition) {
-        return [];
-      }
+ formatStandings(apiResponse) {
+  const standings =
+    apiResponse?.data?.stages?.[0]?.groups?.[0]?.standings;
 
-      return apiResponse.data.competition.map((team) => ({
-        position: team.position,
-        teamName: team.name,
-        teamId: team.id,
-        played: team.played || 0,
-        won: team.won || 0,
-        drawn: team.drawn || 0,
-        lost: team.lost || 0,
-        goalsFor: team.goals_for || 0,
-        goalsAgainst: team.goals_against || 0,
-        goalDifference: team.goal_difference || 0,
-        points: team.points || 0,
-        form: team.form || null, // Recent form (e.g., "WWDLL")
-      }));
-    },
+  if (!Array.isArray(standings)) {
+    return [];
+  }
+
+  return standings.map((team) => ({
+    position: team.rank,
+    teamName: team.team?.name,
+    teamId: team.team?.id,
+    played: team.matches || 0,
+    won: team.won || 0,
+    drawn: team.drawn || 0,
+    lost: team.lost || 0,
+    goalsFor: team.goals_scored || 0,
+    goalsAgainst: team.goals_conceded || 0,
+    goalDifference: team.goal_diff || 0,
+    points: team.points || 0,
+  }));
+},
+
 
     /**
      * Format live matches from API
