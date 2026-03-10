@@ -1,28 +1,22 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# BUFC Backend — Render.com Blueprint (render.yaml)
+# render.yaml — BUFC Backend (monolith, free tier)
 #
-# Defines 4 services sharing one codebase and one Docker image.
-# Each service loads a subset of Moleculer services via the SERVICES env var.
-# All services communicate via the Moleculer Redis transporter.
+# All Moleculer services run in a single Node.js process (in-memory transporter).
+# No Redis add-on required. Estimated cost: $0/month.
+#
+# To scale to distributed mode in the future:
+#   Replace this file's content with render.distributed.yaml
 #
 # Setup checklist before first deploy:
-#   1. Create a Render "Key Value" (Redis) add-on in the dashboard
-#   2. Set TRANSPORTER=redis://:<password>@<host>:<port>/0 on all 4 services
-#   3. Set all other sync:false secrets in each service's Environment tab
-#   4. After first deploy, seed data via Render Shell:
+#   1. Set all sync:false secrets in the Render dashboard
+#   2. After first deploy, seed via Render Shell:
 #        npm run seed:admin && npm run seed:templates
-# ─────────────────────────────────────────────────────────────────────────────
 
 services:
-
-  # ── 1. API Gateway ─────────────────────────────────────────────────────────
-  # The only service that exposes an HTTP port. All external traffic enters here.
-  # Routes Moleculer action calls to worker services via the Redis transporter.
   - type: web
     name: bufc-api
     runtime: node
     region: oregon
-    plan: starter
+    plan: free
     branch: main
     buildCommand: npm ci --omit=dev
     startCommand: node runner.js
@@ -33,19 +27,17 @@ services:
         value: production
       - key: NODE_VERSION
         value: 20.x
-      - key: SERVICES
-        value: api
       - key: LOG_LEVEL
         value: info
-      # Render injects its own PORT (usually 10000); app reads process.env.PORT
-      - key: TRANSPORTER
-        sync: false       # Set in dashboard: redis://:<pass>@<host>:<port>/0
+      # ── Database ──────────────────────────────────────────
       - key: MONGO_URI
-        sync: false       # MongoDB Atlas connection string
+        sync: false
+      # ── Auth ──────────────────────────────────────────────
       - key: JWT_SECRET
         sync: false
       - key: JWT_EXPIRY
         value: 24h
+      # ── URLs ──────────────────────────────────────────────
       - key: FRONTEND_URL
         value: https://bufc-website.vercel.app
       - key: BASE_URL
@@ -53,114 +45,28 @@ services:
           type: web
           name: bufc-api
           property: host
-      - key: GOOGLE_CALLBACK_URL
-        value: https://bufc-api.onrender.com/api/auth/google/callback
-
-  # ── 2. Auth Worker ─────────────────────────────────────────────────────────
-  # Handles all authentication, JWT issuance, and Google OAuth flows.
-  # No HTTP port exposed — communicates exclusively via Redis transporter.
-  - type: worker
-    name: bufc-auth
-    runtime: node
-    region: oregon
-    plan: starter
-    branch: main
-    buildCommand: npm ci --omit=dev
-    startCommand: node runner.js
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: NODE_VERSION
-        value: 20.x
-      - key: SERVICES
-        value: auth
-      - key: LOG_LEVEL
-        value: info
-      - key: TRANSPORTER
-        sync: false
-      - key: MONGO_URI
-        sync: false
-      - key: JWT_SECRET
-        sync: false
-      - key: JWT_EXPIRY
-        value: 24h
+      # ── Google OAuth ───────────────────────────────────────
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
       - key: GOOGLE_CALLBACK_URL
         value: https://bufc-api.onrender.com/api/auth/google/callback
-      - key: FRONTEND_URL
-        value: https://bufc-website.vercel.app
-
-  # ── 3. Comms Worker ────────────────────────────────────────────────────────
-  # Runs email.service + template.service together.
-  # email.service calls template.model.* on every send — co-locating avoids
-  # cross-network hops on the hot path.
-  - type: worker
-    name: bufc-comms
-    runtime: node
-    region: oregon
-    plan: starter
-    branch: main
-    buildCommand: npm ci --omit=dev
-    startCommand: node runner.js
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: NODE_VERSION
-        value: 20.x
-      - key: SERVICES
-        value: email,template
-      - key: LOG_LEVEL
-        value: info
-      - key: TRANSPORTER
-        sync: false
-      - key: MONGO_URI
-        sync: false
+      # ── Email (Gmail SMTP) ─────────────────────────────────
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT
         value: 587
-      - key: SMTP_SECURE
-        value: false
       - key: USER_MAIL
-        sync: false       # Gmail address
+        sync: false
       - key: USER_PASSWORD
-        sync: false       # Gmail App Password (not account password)
+        sync: false
       - key: FROM_EMAIL
-        sync: false       # e.g. "Bechem United FC <info@bechemunited.com>"
-
-  # ── 4. Ops Worker ──────────────────────────────────────────────────────────
-  # Runs contact.service + notification.service + fixture.service.
-  # These are loosely coupled (event-driven) so they can safely share a process.
-  # fixture.service is fully standalone (external LiveScore API, no inter-service calls).
-  - type: worker
-    name: bufc-ops
-    runtime: node
-    region: oregon
-    plan: starter
-    branch: main
-    buildCommand: npm ci --omit=dev
-    startCommand: node runner.js
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: NODE_VERSION
-        value: 20.x
-      - key: SERVICES
-        value: contact,notification,fixture
-      - key: LOG_LEVEL
-        value: info
-      - key: TRANSPORTER
         sync: false
-      - key: MONGO_URI
-        sync: false
+      # ── LiveScore API ──────────────────────────────────────
       - key: LIVESCORE_API_KEY
         sync: false
       - key: LIVESCORE_API_SECRET
         sync: false
       - key: BECHEM_TEAM_ID
         sync: false
-      - key: FRONTEND_URL
-        value: https://bufc-website.vercel.app
