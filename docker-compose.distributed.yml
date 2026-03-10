@@ -24,7 +24,7 @@ x-app-common: &app-common
   env_file:
     - .env                        # loads JWT_SECRET, SMTP_*, GOOGLE_*, etc.
   environment:
-    NODE_ENV: development
+    NODE_ENV: production
     LOG_LEVEL: ${LOG_LEVEL:-info}
     MONGO_URI: mongodb://mongo:27017/bufc_db   # local Mongo; override with Atlas in .env
     TRANSPORTER: redis://redis:6379/0          # local Redis transporter
@@ -45,7 +45,7 @@ services:
     <<: *app-common
     container_name: bufc-api
     environment:
-      NODE_ENV: development
+      NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
       SERVICES: api
       PORT: 3001

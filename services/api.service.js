@@ -407,39 +407,6 @@ module.exports = {
         
         bodyParsers: { json: { limit: "1MB" } },
       },
-      // ════════════════════════════════════════
-      // DEVELOPMENT ROUTES (Testing only)
-      // ════════════════════════════════════════
-      {
-        path: "/dev/verification-token",
-        authorization: false,
-        authentication: false,
-        mappingPolicy: "restrict",
-        aliases: {
-          "GET /:email": "api.getVerificationToken",
-        },
-        onBeforeCall(ctx, route, req) {
-          if (req.$params?.email) {
-            ctx.params.email = req.$params.email;
-          }
-        },
-      },
-
-      {
-        path: "/dev/reset-token",
-        authorization: false,
-        authentication: false,
-        mappingPolicy: "restrict",
-        aliases: {
-          "GET /:email": "api.getResetToken",
-        },
-        onBeforeCall(ctx, route, req) {
-          if (req.$params?.email) {
-            ctx.params.email = req.$params.email;
-          }
-        },
-      },
-
       // HEALTH CHECK
       // ════════════════════════════════════════
       {
@@ -478,95 +445,6 @@ module.exports = {
           timestamp: new Date().toISOString(),
           version: "1.0.0-enhanced",
           features: ["oauth", "email-retry", "rate-limiting"],
-        };
-      },
-    },
-
-    /**
-     * Development: Get verification token for a user by email
-     * Only works in development mode
-     */
-    getVerificationToken: {
-      params: {
-        email: { type: "email" },
-      },
-      async handler(ctx) {
-        if (process.env.NODE_ENV !== "development") {
-          throw new MoleculerClientError(
-            "This endpoint is only available in development mode",
-            403,
-            "FORBIDDEN"
-          );
-        }
-
-        const user = await ctx.call("user.model.findOne", {
-          query: { email: ctx.params.email.toLowerCase() },
-        });
-
-        if (!user) {
-          throw new MoleculerClientError(
-            `User with email ${ctx.params.email} not found`,
-            404,
-            "NOT_FOUND"
-          );
-        }
-
-        return {
-          success: true,
-          message: "Verification token retrieved",
-          email: user.email,
-          emailVerificationToken: user.emailVerificationToken,
-          name: user.name,
-          note: "Copy the emailVerificationToken and use it with POST /api/auth/verify-email with the token parameter to complete registration"
-        };
-      },
-    },
-
-    /**
-     * Development: Get reset password token for a user by email
-     * Only works in development mode
-     */
-    getResetToken: {
-      params: {
-        email: { type: "email" },
-      },
-      async handler(ctx) {
-        if (process.env.NODE_ENV !== "development") {
-          throw new MoleculerClientError(
-            "This endpoint is only available in development mode",
-            403,
-            "FORBIDDEN"
-          );
-        }
-
-        const user = await ctx.call("user.model.findOne", {
-          query: { email: ctx.params.email.toLowerCase() },
-        });
-
-        if (!user) {
-          throw new MoleculerClientError(
-            `User with email ${ctx.params.email} not found`,
-            404,
-            "NOT_FOUND"
-          );
-        }
-
-        if (!user.resetPasswordToken) {
-          throw new MoleculerClientError(
-            `No active reset token for ${ctx.params.email}. Call POST /api/auth/forgot-password first.`,
-            400,
-            "NO_RESET_TOKEN"
-          );
-        }
-
-        return {
-          success: true,
-          message: "Reset password token retrieved",
-          email: user.email,
-          resetPasswordToken: user.resetPasswordToken,
-          resetPasswordExpires: user.resetPasswordExpires,
-          name: user.name,
-          note: "Copy the resetPasswordToken and use it with POST /api/auth/reset-password along with the new password"
         };
       },
     },
