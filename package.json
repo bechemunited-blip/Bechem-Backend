@@ -4,7 +4,7 @@
   "description": "Bechem United FC official website backend - Moleculer microservices",
   "scripts": {
     "dev": "moleculer-runner --repl --hot services/models/**/*.model.js services/**/*.service.js",
-    "start": "moleculer-runner services/models/**/*.model.js services/**/*.service.js",
+    "start": "node runner.js",
     "seed:roles": "node scripts/seedScripts/seedRoles.js",
     "seed:admin": "node scripts/seedScripts/seedAdmin.js",
     "seed:templates": "node scripts/seedScripts/seedTemplates.js",
@@ -38,10 +38,11 @@
     "nodemailer": "^7.0.10",
     "passport": "^0.7.0",
     "passport-google-oauth20": "^2.0.0",
-    "slug": "^11.0.1"
+    "slug": "^11.0.1",
+    "ioredis": "^5.3.2"
   },
   "engines": {
-    "node": ">= 18.x.x"
+    "node": "20.x"
   },
   "devDependencies": {
     "jest": "^30.2.0",

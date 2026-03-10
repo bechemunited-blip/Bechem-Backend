@@ -1,0 +1,72 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BUFC Backend — Local Development (Monolith Mode)
+#
+# Runs ALL Moleculer services in a single process. No Redis transporter needed.
+# Ideal for feature development and initial setup.
+#
+# Usage:
+#   docker compose up --build          # first run
+#   docker compose up                  # subsequent runs
+#   docker compose exec app npm run seed:admin
+#   docker compose exec app npm run seed:templates
+#   docker compose down -v             # stop + remove volumes
+#
+# For distributed mode (mirrors production), use docker-compose.distributed.yml:
+#   docker compose -f docker-compose.distributed.yml up --build
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  # ── Application (all services in one process) ────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: bufc-backend
+    ports:
+      - "${PORT:-3001}:${PORT:-3001}"
+    # Load from .env file for secrets; inline overrides for container-specific values
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: development
+      PORT: ${PORT:-3001}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Point at the local Mongo container — overrides any Atlas URI in .env
+      MONGO_URI: mongodb://mongo:27017/bufc_db
+      # No TRANSPORTER set → runner.js loads all services in-process (monolith mode)
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - bufc-network
+
+  # ── MongoDB (local, development only) ────────────────────────────────────
+  # Production uses MongoDB Atlas — no Mongo container on Render.com
+  mongo:
+    image: mongo:7.0
+    container_name: bufc-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - bufc-network
+
+volumes:
+  mongo_data:
+    driver: local
+
+networks:
+  bufc-network:
+    driver: bridge

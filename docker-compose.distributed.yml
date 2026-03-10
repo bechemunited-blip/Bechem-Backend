@@ -1,0 +1,139 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BUFC Backend — Distributed Mode (mirrors production topology)
+#
+# Runs 4 separate containers connected via Moleculer's Redis transporter.
+# This exactly mirrors the Render.com deployment with bufc-api, bufc-auth,
+# bufc-comms, and bufc-ops services.
+#
+# Usage:
+#   docker compose -f docker-compose.distributed.yml up --build
+#   docker compose -f docker-compose.distributed.yml down -v
+#
+# Prerequisites: a local .env file with all required secrets.
+# The MONGO_URI and TRANSPORTER env vars are overridden below for local infra.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── Shared config applied to all app containers ──────────────────────────────
+x-app-common: &app-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: production
+  env_file:
+    - .env                        # loads JWT_SECRET, SMTP_*, GOOGLE_*, etc.
+  environment:
+    NODE_ENV: production
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    MONGO_URI: mongodb://mongo:27017/bufc_db   # local Mongo; override with Atlas in .env
+    TRANSPORTER: redis://redis:6379/0          # local Redis transporter
+  depends_on:
+    mongo:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+  networks:
+    - bufc-network
+
+services:
+
+  # ── 1. API Gateway ─────────────────────────────────────────────────────────
+  # Web service — exposes HTTP. Renders routing to all other services via Redis.
+  api-gateway:
+    <<: *app-common
+    container_name: bufc-api
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SERVICES: api
+      PORT: 3001
+      MONGO_URI: mongodb://mongo:27017/bufc_db
+      TRANSPORTER: redis://redis:6379/0
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      BASE_URL: ${BASE_URL:-http://localhost:3001}
+    ports:
+      - "3001:3001"
+
+  # ── 2. Auth Worker ─────────────────────────────────────────────────────────
+  # Handles all authentication: JWT, Google OAuth, password management.
+  auth-worker:
+    <<: *app-common
+    container_name: bufc-auth
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SERVICES: auth
+      MONGO_URI: mongodb://mongo:27017/bufc_db
+      TRANSPORTER: redis://redis:6379/0
+
+  # ── 3. Comms Worker ────────────────────────────────────────────────────────
+  # Email sending (email.service) + template management (template.service).
+  # Co-located because email.service calls template.model.* on every email send.
+  comms-worker:
+    <<: *app-common
+    container_name: bufc-comms
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SERVICES: email,template
+      MONGO_URI: mongodb://mongo:27017/bufc_db
+      TRANSPORTER: redis://redis:6379/0
+
+  # ── 4. Ops Worker ──────────────────────────────────────────────────────────
+  # Contact forms, notifications, and fixture data (LiveScore API).
+  # These services are loosely coupled to each other (event-driven only).
+  ops-worker:
+    <<: *app-common
+    container_name: bufc-ops
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SERVICES: contact,notification,fixture
+      MONGO_URI: mongodb://mongo:27017/bufc_db
+      TRANSPORTER: redis://redis:6379/0
+
+  # ── MongoDB ────────────────────────────────────────────────────────────────
+  # Local MongoDB for distributed dev. Production uses MongoDB Atlas.
+  mongo:
+    image: mongo:7.0
+    container_name: bufc-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - bufc-network
+
+  # ── Redis (Moleculer transporter) ──────────────────────────────────────────
+  # Acts as the message broker between all Moleculer service containers.
+  # Production uses Render's managed "Key Value" Redis add-on.
+  redis:
+    image: redis:7-alpine
+    container_name: bufc-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - bufc-network
+
+volumes:
+  mongo_data:
+    driver: local
+
+networks:
+  bufc-network:
+    driver: bridge

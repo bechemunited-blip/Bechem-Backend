@@ -19,6 +19,21 @@ module.exports = {
   // Cache disabled for now - enable per-action where needed (e.g. fixtures)
   cacher: false,
 
+  /**
+   * Transporter for distributed (multi-container) mode.
+   *
+   * - null (default) -> in-process communication, no external broker needed.
+   *   Used when SERVICES env var is unset (local monolith dev with docker-compose.yml).
+   *
+   * - Redis URL -> Moleculer publishes/subscribes via Redis pub/sub.
+   *   Used in production (Render.com) and local distributed dev
+   *   (docker-compose.distributed.yml).
+   *
+   * Set via environment variable:
+   *   TRANSPORTER=redis://:<password>@<host>:<port>/0
+   */
+  transporter: process.env.TRANSPORTER || null,
+
   // Metrics (useful for debugging)
   metrics: false,
 
