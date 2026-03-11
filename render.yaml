@@ -52,7 +52,10 @@ services:
         sync: false
       - key: GOOGLE_CALLBACK_URL
         value: https://bufc-api.onrender.com/api/auth/google/callback
-      # ── Email (Gmail SMTP) ─────────────────────────────────
+      # ── Email (Resend HTTP API — SMTP blocked on Render free tier) ──
+      - key: RESEND_API_KEY
+        sync: false
+      # SMTP fallback (kept for local dev, not used on Render)
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT

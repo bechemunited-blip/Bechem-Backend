@@ -1,8 +1,8 @@
-// services/email.service.js - BUFC Backend Email Service (ENHANCED)
-// Handles email sending with Nodemailer, retry logic, rate limiting, and event-driven triggers
+// services/email.service.js - BUFC Backend Email Service
+// Uses Resend HTTP API (not SMTP) — works on Render free tier where SMTP ports are blocked
+// Falls back to Nodemailer SMTP if RESEND_API_KEY is not set (for local dev)
 "use strict";
 
-const nodemailer = require("nodemailer");
 const Handlebars = require("handlebars");
 const { MoleculerClientError } = require("moleculer").Errors;
 
@@ -12,9 +12,16 @@ module.exports = {
   dependencies: ["template.model"],
 
   settings: {
-    // SMTP Configuration
-    // Default to port 465 (SSL) which works on most cloud providers including Render free tier
-    // Port 587 (STARTTLS) is often blocked by cloud providers to prevent spam
+    // Email provider: "resend" (HTTP API, works everywhere) or "smtp" (direct SMTP, blocked on Render free tier)
+    provider: process.env.RESEND_API_KEY ? "resend" : "smtp",
+
+    // Resend HTTP API config
+    resend: {
+      apiKey: process.env.RESEND_API_KEY,
+      apiUrl: "https://api.resend.com/emails",
+    },
+
+    // SMTP fallback config (for local development only)
     smtp: {
       host: process.env.SMTP_HOST || "smtp.gmail.com",
       port: parseInt(process.env.SMTP_PORT) || 465,
@@ -23,22 +30,25 @@ module.exports = {
         user: process.env.USER_MAIL,
         pass: process.env.USER_PASSWORD,
       },
-      connectionTimeout: 10000,  // 10s connection timeout (fail fast instead of hanging)
-      greetingTimeout: 10000,    // 10s greeting timeout
-      socketTimeout: 15000,      // 15s socket timeout
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
     },
-    from: process.env.FROM_EMAIL || process.env.USER_MAIL,
-    
+
+    // From address — Resend requires a verified domain or uses onboarding@resend.dev
+    // For Resend free tier: use "onboarding@resend.dev" or a verified domain
+    from: process.env.FROM_EMAIL || (process.env.RESEND_API_KEY ? "Bechem United FC <onboarding@resend.dev>" : process.env.USER_MAIL),
+
     // URLs
     frontendUrl: process.env.FRONTEND_URL,
     baseUrl: process.env.BASE_URL,
 
-    // ENHANCEMENT 2: Rate limiting
+    // Rate limiting
     maxEmailsPerHour: 100,
-    
-    // ENHANCEMENT 1: Retry configuration
+
+    // Retry configuration
     retryAttempts: 3,
-    retryDelays: [5000, 10000, 20000], // Exponential backoff: 5s, 10s, 20s
+    retryDelays: [2000, 5000, 10000], // Faster retries for HTTP API
   },
 
   actions: {
@@ -56,7 +66,7 @@ module.exports = {
       async handler(ctx) {
         const { to, subject, html, text } = ctx.params;
 
-        // ENHANCEMENT 2: Check rate limit
+        // Check rate limit
         if (this.isRateLimited()) {
           throw new MoleculerClientError(
             "Email rate limit exceeded. Please try again later.",
@@ -73,10 +83,10 @@ module.exports = {
           text: text || this.stripHtml(html || ""),
         };
 
-        // ENHANCEMENT 1: Send with retry logic
+        // Send with retry logic
         const result = await this.sendWithRetry(mailOptions);
 
-        // ENHANCEMENT 2: Increment email counter
+        // Increment email counter
         this.incrementEmailCounter();
 
         return result;
@@ -121,7 +131,7 @@ module.exports = {
             html: renderedContent,
           });
         } catch (error) {
-          this.logger.error(`❌ Failed to send templated email to ${to}:`, error);
+          this.logger.error(`Failed to send templated email to ${to}:`, error);
           throw error;
         }
       },
@@ -134,23 +144,61 @@ module.exports = {
     testConnection: {
       async handler(ctx) {
         try {
-          const transporter = this.getTransporter();
-          await transporter.verify();
+          if (this.settings.provider === "resend") {
+            // Test Resend API by checking the API key validity
+            const https = require("https");
+            const result = await new Promise((resolve, reject) => {
+              const req = https.request("https://api.resend.com/domains", {
+                method: "GET",
+                headers: {
+                  "Authorization": `Bearer ${this.settings.resend.apiKey}`,
+                },
+                timeout: 10000,
+              }, (res) => {
+                let data = "";
+                res.on("data", (chunk) => data += chunk);
+                res.on("end", () => {
+                  if (res.statusCode === 200) {
+                    resolve({ success: true });
+                  } else {
+                    reject(new Error(`Resend API returned status ${res.statusCode}: ${data}`));
+                  }
+                });
+              });
+              req.on("error", reject);
+              req.on("timeout", () => { req.destroy(); reject(new Error("Resend API timeout")); });
+              req.end();
+            });
 
-          this.logger.info("✅ Email service connection verified");
+            this.logger.info("Email service (Resend HTTP API) connection verified");
+            return {
+              success: true,
+              message: "Resend email service is configured correctly",
+              config: {
+                provider: "resend",
+                from: this.settings.from,
+              },
+            };
+          } else {
+            // SMTP test
+            const transporter = this.getTransporter();
+            await transporter.verify();
 
-          return {
-            success: true,
-            message: "Email service is configured correctly",
-            config: {
-              host: this.settings.smtp.host,
-              port: this.settings.smtp.port,
-              secure: this.settings.smtp.secure,
-              from: this.settings.from,
-            },
-          };
+            this.logger.info("Email service (SMTP) connection verified");
+            return {
+              success: true,
+              message: "SMTP email service is configured correctly",
+              config: {
+                provider: "smtp",
+                host: this.settings.smtp.host,
+                port: this.settings.smtp.port,
+                secure: this.settings.smtp.secure,
+                from: this.settings.from,
+              },
+            };
+          }
         } catch (error) {
-          this.logger.error("❌ Email service connection failed:", error);
+          this.logger.error("Email service connection failed:", error);
           throw new MoleculerClientError(
             `Email service connection failed: ${error.message}`,
             500,
@@ -169,6 +217,7 @@ module.exports = {
         return {
           success: true,
           stats: {
+            provider: this.settings.provider,
             emailsSentThisHour: this.emailCounter,
             limit: this.settings.maxEmailsPerHour,
             remaining: this.settings.maxEmailsPerHour - this.emailCounter,
@@ -205,9 +254,9 @@ module.exports = {
             },
           });
 
-          this.logger.info(`✅ Verification email sent to ${email}`);
+          this.logger.info(`Verification email sent to ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send verification email to ${email}:`, error);
+          this.logger.error(`Failed to send verification email to ${email}:`, error);
         }
       },
     },
@@ -229,9 +278,9 @@ module.exports = {
             },
           });
 
-          this.logger.info(`✅ Welcome email sent to ${email}`);
+          this.logger.info(`Welcome email sent to ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send welcome email to ${email}:`, error);
+          this.logger.error(`Failed to send welcome email to ${email}:`, error);
         }
       },
     },
@@ -254,9 +303,9 @@ module.exports = {
             },
           });
 
-          this.logger.info(`✅ Welcome email sent to OAuth user ${email}`);
+          this.logger.info(`Welcome email sent to OAuth user ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send OAuth welcome email to ${email}:`, error);
+          this.logger.error(`Failed to send OAuth welcome email to ${email}:`, error);
         }
       },
     },
@@ -281,9 +330,9 @@ module.exports = {
             },
           });
 
-          this.logger.info(`✅ Verification email resent to ${email}`);
+          this.logger.info(`Verification email resent to ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to resend verification email to ${email}:`, error);
+          this.logger.error(`Failed to resend verification email to ${email}:`, error);
         }
       },
     },
@@ -308,9 +357,9 @@ module.exports = {
             },
           });
 
-          this.logger.info(`✅ Password reset email sent to ${email}`);
+          this.logger.info(`Password reset email sent to ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send password reset email to ${email}:`, error);
+          this.logger.error(`Failed to send password reset email to ${email}:`, error);
         }
       },
     },
@@ -332,9 +381,9 @@ module.exports = {
             },
           });
 
-          this.logger.info(`✅ Password reset confirmation email sent to ${email}`);
+          this.logger.info(`Password reset confirmation email sent to ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send password reset confirmation to ${email}:`, error);
+          this.logger.error(`Failed to send password reset confirmation to ${email}:`, error);
         }
       },
     },
@@ -361,9 +410,9 @@ module.exports = {
             `,
           });
 
-          this.logger.info(`✅ Contact form notification sent to admin`);
+          this.logger.info(`Contact form notification sent to admin`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send contact notification:`, error);
+          this.logger.error(`Failed to send contact notification:`, error);
         }
       },
     },
@@ -375,44 +424,114 @@ module.exports = {
 
   methods: {
     /**
-     * Get or create nodemailer transporter
+     * Send email via Resend HTTP API (uses native https, no extra dependency)
+     */
+    async sendViaResend(mailOptions) {
+      const https = require("https");
+
+      const payload = JSON.stringify({
+        from: mailOptions.from,
+        to: [mailOptions.to],
+        subject: mailOptions.subject,
+        html: mailOptions.html,
+        text: mailOptions.text,
+      });
+
+      return new Promise((resolve, reject) => {
+        const req = https.request("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${this.settings.resend.apiKey}`,
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(payload),
+          },
+          timeout: 15000,
+        }, (res) => {
+          let data = "";
+          res.on("data", (chunk) => data += chunk);
+          res.on("end", () => {
+            try {
+              const json = JSON.parse(data);
+              if (res.statusCode >= 200 && res.statusCode < 300) {
+                resolve({
+                  success: true,
+                  messageId: json.id,
+                  accepted: [mailOptions.to],
+                });
+              } else {
+                reject(new Error(`Resend API error (${res.statusCode}): ${json.message || data}`));
+              }
+            } catch (e) {
+              reject(new Error(`Resend API parse error: ${data}`));
+            }
+          });
+        });
+
+        req.on("error", reject);
+        req.on("timeout", () => {
+          req.destroy();
+          reject(new Error("Resend API request timeout"));
+        });
+        req.write(payload);
+        req.end();
+      });
+    },
+
+    /**
+     * Send email via Nodemailer SMTP (fallback for local dev)
+     */
+    async sendViaSMTP(mailOptions) {
+      const transporter = this.getTransporter();
+      const info = await transporter.sendMail(mailOptions);
+      return {
+        success: true,
+        messageId: info.messageId,
+        accepted: info.accepted,
+      };
+    },
+
+    /**
+     * Get or create nodemailer transporter (SMTP fallback only)
      */
     getTransporter() {
       if (!this.transporter) {
-        this.transporter = require("nodemailer").createTransport(this.settings.smtp);
+        const nodemailer = require("nodemailer");
+        this.transporter = nodemailer.createTransport(this.settings.smtp);
       }
       return this.transporter;
     },
 
     /**
-     * ENHANCEMENT 1: Send email with retry logic
+     * Send email with retry logic — routes to Resend or SMTP based on provider config
      */
     async sendWithRetry(mailOptions) {
-      const transporter = this.getTransporter();
       const maxAttempts = this.settings.retryAttempts;
       const delays = this.settings.retryDelays;
+      const provider = this.settings.provider;
 
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
-          const info = await transporter.sendMail(mailOptions);
-
-          if (attempt > 0) {
-            this.logger.info(`✅ Email sent to ${mailOptions.to} on attempt ${attempt + 1}`);
+          let result;
+          if (provider === "resend") {
+            result = await this.sendViaResend(mailOptions);
           } else {
-            this.logger.info(`✅ Email sent to ${mailOptions.to}: ${mailOptions.subject}`);
+            result = await this.sendViaSMTP(mailOptions);
           }
 
-          return {
-            success: true,
-            messageId: info.messageId,
-            accepted: info.accepted,
-            attempt: attempt + 1,
-          };
+          result.attempt = attempt + 1;
+
+          if (attempt > 0) {
+            this.logger.info(`Email sent to ${mailOptions.to} on attempt ${attempt + 1} via ${provider}`);
+          } else {
+            this.logger.info(`Email sent to ${mailOptions.to}: ${mailOptions.subject} via ${provider}`);
+          }
+
+          return result;
         } catch (error) {
           const isLastAttempt = attempt === maxAttempts - 1;
-          
+
           if (isLastAttempt) {
-            this.logger.error(`❌ Failed to send email to ${mailOptions.to} after ${maxAttempts} attempts:`, error);
+            this.logger.error(`Failed to send email to ${mailOptions.to} after ${maxAttempts} attempts via ${provider}:`, error);
             throw new MoleculerClientError(
               `Failed to send email after ${maxAttempts} attempts: ${error.message}`,
               500,
@@ -420,29 +539,26 @@ module.exports = {
             );
           }
 
-          // Wait before retrying with exponential backoff
-          const delay = delays[attempt] || 5000;
-          this.logger.warn(`⚠️ Email send attempt ${attempt + 1} failed. Retrying in ${delay}ms...`);
+          const delay = delays[attempt] || 2000;
+          this.logger.warn(`Email send attempt ${attempt + 1} failed via ${provider}. Retrying in ${delay}ms...`);
           await this.sleep(delay);
         }
       }
     },
 
     /**
-     * ENHANCEMENT 2: Check if rate limit is exceeded
+     * Check if rate limit is exceeded
      */
     isRateLimited() {
-      // Reset counter if hour has passed
       if (Date.now() >= this.emailCounterResetTime) {
         this.emailCounter = 0;
-        this.emailCounterResetTime = Date.now() + 60 * 60 * 1000; // 1 hour from now
+        this.emailCounterResetTime = Date.now() + 60 * 60 * 1000;
       }
-
       return this.emailCounter >= this.settings.maxEmailsPerHour;
     },
 
     /**
-     * ENHANCEMENT 2: Increment email counter
+     * Increment email counter
      */
     incrementEmailCounter() {
       this.emailCounter++;
@@ -481,26 +597,32 @@ module.exports = {
   // ═══════════════════════════════════════════════
 
   async created() {
-    // ENHANCEMENT 2: Initialize rate limiting counters
     this.emailCounter = 0;
-    this.emailCounterResetTime = Date.now() + 60 * 60 * 1000; // 1 hour from now
+    this.emailCounterResetTime = Date.now() + 60 * 60 * 1000;
   },
 
   async started() {
-    this.logger.info("✅ Email service started (Enhanced with retry & rate limiting)");
-    this.logger.info(`SMTP: ${this.settings.smtp.host}:${this.settings.smtp.port} (secure=${this.settings.smtp.secure})`);
-    this.logger.info(`Auth user: ${this.settings.smtp.auth.user || "NOT SET"}`);
-    this.logger.info(`Auth pass: ${this.settings.smtp.auth.pass ? "****SET****" : "NOT SET"}`);
+    const provider = this.settings.provider;
+    this.logger.info(`Email service started — provider: ${provider.toUpperCase()}`);
+
+    if (provider === "resend") {
+      this.logger.info(`Resend API Key: ${this.settings.resend.apiKey ? "****SET****" : "NOT SET"}`);
+    } else {
+      this.logger.info(`SMTP: ${this.settings.smtp.host}:${this.settings.smtp.port} (secure=${this.settings.smtp.secure})`);
+      this.logger.info(`SMTP auth user: ${this.settings.smtp.auth.user || "NOT SET"}`);
+      this.logger.info(`SMTP auth pass: ${this.settings.smtp.auth.pass ? "****SET****" : "NOT SET"}`);
+    }
+
     this.logger.info(`From: ${this.settings.from}`);
     this.logger.info(`Rate Limit: ${this.settings.maxEmailsPerHour} emails/hour`);
-    this.logger.info(`Retry Attempts: ${this.settings.retryAttempts} with exponential backoff`);
+    this.logger.info(`Retry Attempts: ${this.settings.retryAttempts}`);
 
     // Test connection on startup
     try {
       await this.actions.testConnection();
-      this.logger.info("✅ SMTP connection test PASSED");
+      this.logger.info(`Email connection test PASSED (${provider})`);
     } catch (error) {
-      this.logger.warn("⚠️ SMTP connection test FAILED:", error.message);
+      this.logger.warn(`Email connection test FAILED (${provider}):`, error.message);
     }
   },
 
