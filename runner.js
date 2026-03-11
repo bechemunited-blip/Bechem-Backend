@@ -44,6 +44,11 @@ if (serviceNames) {
 } else {
   // Monolith mode — load all services (local development default, no transporter needed)
   broker.logger.info("Monolith mode. Loading all services.");
+
+  // Load model services first (*.model.js) — other services depend on them
+  broker.loadServices(path.join(__dirname, "services/models"), "**/*.model.js");
+
+  // Then load all application services (*.service.js)
   broker.loadServices(path.join(__dirname, "services"), "**/*.service.js");
 }
 
