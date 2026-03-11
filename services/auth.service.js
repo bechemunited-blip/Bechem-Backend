@@ -513,8 +513,10 @@ module.exports = {
 
         const { currentPassword, newPassword } = ctx.params;
 
-        // Get user
-        const user = await ctx.call("user.model.get", { id: userId });
+        // Get user (use findOne to include password field)
+        const user = await ctx.call("user.model.findOne", {
+          query: { _id: userId },
+        });
 
         // Verify current password
         const isValidPassword = await bcrypt.compare(
