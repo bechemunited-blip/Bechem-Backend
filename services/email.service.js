@@ -35,9 +35,12 @@ module.exports = {
       socketTimeout: 15000,
     },
 
-    // From address — Resend requires a verified domain or uses onboarding@resend.dev
-    // For Resend free tier: use "onboarding@resend.dev" or a verified domain
-    from: process.env.FROM_EMAIL || (process.env.RESEND_API_KEY ? "Bechem United FC <onboarding@resend.dev>" : process.env.USER_MAIL),
+    // From address — Resend requires a verified domain or onboarding@resend.dev
+    // When using Resend: MUST use onboarding@resend.dev (free tier) or a verified custom domain
+    // When using SMTP: use FROM_EMAIL or USER_MAIL (gmail)
+    from: process.env.RESEND_API_KEY
+      ? (process.env.RESEND_FROM_EMAIL || "Bechem United FC <onboarding@resend.dev>")
+      : (process.env.FROM_EMAIL || process.env.USER_MAIL),
 
     // URLs
     frontendUrl: process.env.FRONTEND_URL,
