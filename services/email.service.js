@@ -13,14 +13,19 @@ module.exports = {
 
   settings: {
     // SMTP Configuration
+    // Default to port 465 (SSL) which works on most cloud providers including Render free tier
+    // Port 587 (STARTTLS) is often blocked by cloud providers to prevent spam
     smtp: {
       host: process.env.SMTP_HOST || "smtp.gmail.com",
-      port: parseInt(process.env.SMTP_PORT) || 587,
-      secure: process.env.SMTP_SECURE === "true",
+      port: parseInt(process.env.SMTP_PORT) || 465,
+      secure: process.env.SMTP_SECURE === "true" || !process.env.SMTP_PORT || parseInt(process.env.SMTP_PORT) === 465,
       auth: {
         user: process.env.USER_MAIL,
         pass: process.env.USER_PASSWORD,
       },
+      connectionTimeout: 10000,  // 10s connection timeout (fail fast instead of hanging)
+      greetingTimeout: 10000,    // 10s greeting timeout
+      socketTimeout: 15000,      // 15s socket timeout
     },
     from: process.env.FROM_EMAIL || process.env.USER_MAIL,
     
@@ -483,7 +488,9 @@ module.exports = {
 
   async started() {
     this.logger.info("✅ Email service started (Enhanced with retry & rate limiting)");
-    this.logger.info(`SMTP Host: ${this.settings.smtp.host}:${this.settings.smtp.port}`);
+    this.logger.info(`SMTP: ${this.settings.smtp.host}:${this.settings.smtp.port} (secure=${this.settings.smtp.secure})`);
+    this.logger.info(`Auth user: ${this.settings.smtp.auth.user || "NOT SET"}`);
+    this.logger.info(`Auth pass: ${this.settings.smtp.auth.pass ? "****SET****" : "NOT SET"}`);
     this.logger.info(`From: ${this.settings.from}`);
     this.logger.info(`Rate Limit: ${this.settings.maxEmailsPerHour} emails/hour`);
     this.logger.info(`Retry Attempts: ${this.settings.retryAttempts} with exponential backoff`);
@@ -491,8 +498,9 @@ module.exports = {
     // Test connection on startup
     try {
       await this.actions.testConnection();
+      this.logger.info("✅ SMTP connection test PASSED");
     } catch (error) {
-      this.logger.warn("⚠️ Email service connection test failed on startup");
+      this.logger.warn("⚠️ SMTP connection test FAILED:", error.message);
     }
   },
 
