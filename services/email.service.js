@@ -361,8 +361,8 @@ module.exports = {
         from: { email: mailOptions.from },
         subject: mailOptions.subject,
         content: [
-          ...(mailOptions.html ? [{ type: "text/html", value: mailOptions.html }] : []),
           ...(mailOptions.text ? [{ type: "text/plain", value: mailOptions.text }] : []),
+          ...(mailOptions.html ? [{ type: "text/html", value: mailOptions.html }] : []),
         ],
       });
 
