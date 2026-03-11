@@ -52,21 +52,19 @@ services:
         sync: false
       - key: GOOGLE_CALLBACK_URL
         value: https://bufc-api.onrender.com/api/auth/google/callback
-      # ── Email (Resend HTTP API — SMTP blocked on Render free tier) ──
-      - key: RESEND_API_KEY
+      # ── Email (SendGrid HTTP API — SMTP ports blocked on Render free tier) ──
+      - key: SENDGRID_API_KEY
         sync: false
-      # SMTP fallback (kept for local dev, not used on Render)
+      - key: FROM_EMAIL
+        sync: false
+      # SMTP fallback (local dev only, not used on Render)
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT
-        value: 465
-      - key: SMTP_SECURE
-        value: true
+        value: 587
       - key: USER_MAIL
         sync: false
       - key: USER_PASSWORD
-        sync: false
-      - key: FROM_EMAIL
         sync: false
       # ── LiveScore API ──────────────────────────────────────
       - key: LIVESCORE_API_KEY

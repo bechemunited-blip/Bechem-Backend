@@ -1,8 +1,8 @@
 // services/email.service.js - BUFC Backend Email Service
-// Handles email sending with Nodemailer, retry logic, rate limiting, and event-driven triggers
+// Uses SendGrid HTTP API (port 443) when SENDGRID_API_KEY is set — works on Render free tier
+// Falls back to Nodemailer SMTP when no SendGrid key (for local dev with Gmail)
 "use strict";
 
-const nodemailer = require("nodemailer");
 const Handlebars = require("handlebars");
 const { MoleculerClientError } = require("moleculer").Errors;
 
@@ -12,28 +12,31 @@ module.exports = {
   dependencies: ["template.model"],
 
   settings: {
-    // SMTP Configuration
+    // Provider selection: SendGrid (HTTP API over HTTPS) or SMTP (Nodemailer)
+    provider: process.env.SENDGRID_API_KEY ? "sendgrid" : "smtp",
+
+    // SendGrid config
+    sendgrid: {
+      apiKey: process.env.SENDGRID_API_KEY,
+      apiUrl: "https://api.sendgrid.com/v3/mail/send",
+    },
+
+    // SMTP fallback config (local dev only — blocked on Render free tier)
     smtp: {
       host: process.env.SMTP_HOST || "smtp.gmail.com",
       port: parseInt(process.env.SMTP_PORT) || 587,
-      // secure=true means TLS on connect (port 465). secure=false means STARTTLS upgrade (port 587).
       secure: process.env.SMTP_SECURE === "true",
       auth: {
         user: process.env.USER_MAIL,
         pass: process.env.USER_PASSWORD,
       },
-      // Timeouts
-      connectionTimeout: 30000,  // 30s — give Render enough time
+      connectionTimeout: 30000,
       greetingTimeout: 30000,
       socketTimeout: 30000,
-      // TLS options — allow self-signed certs and force TLS upgrade on port 587
-      tls: {
-        rejectUnauthorized: false,
-      },
-      // Debug — enable SMTP protocol logging
-      debug: process.env.SMTP_DEBUG === "true",
-      logger: process.env.SMTP_DEBUG === "true",
+      tls: { rejectUnauthorized: false },
     },
+
+    // From address — must be verified in SendGrid (Single Sender Verification)
     from: process.env.FROM_EMAIL || process.env.USER_MAIL,
 
     // URLs
@@ -45,7 +48,7 @@ module.exports = {
 
     // Retry configuration
     retryAttempts: 3,
-    retryDelays: [5000, 10000, 20000],
+    retryDelays: [2000, 5000, 10000],
   },
 
   actions: {
@@ -63,7 +66,6 @@ module.exports = {
       async handler(ctx) {
         const { to, subject, html, text } = ctx.params;
 
-        // Check rate limit
         if (this.isRateLimited()) {
           throw new MoleculerClientError(
             "Email rate limit exceeded. Please try again later.",
@@ -80,12 +82,8 @@ module.exports = {
           text: text || this.stripHtml(html || ""),
         };
 
-        // Send with retry logic
         const result = await this.sendWithRetry(mailOptions);
-
-        // Increment email counter
         this.incrementEmailCounter();
-
         return result;
       },
     },
@@ -104,7 +102,6 @@ module.exports = {
         const { to, templateName, variables = {} } = ctx.params;
 
         try {
-          // Get template
           const template = await ctx.call("template.model.findOne", {
             query: { name: templateName, isActive: true },
           });
@@ -117,11 +114,9 @@ module.exports = {
             );
           }
 
-          // Render template
           const renderedContent = this.renderTemplate(template.content, variables);
           const subject = this.renderTemplate(template.subject, variables);
 
-          // Send email
           return await ctx.call("email.send", {
             to,
             subject,
@@ -135,48 +130,62 @@ module.exports = {
     },
 
     // ═══════════════════════════════════════════════
-    // TEST CONNECTION (ENHANCED DIAGNOSTICS)
+    // TEST CONNECTION
     // ═══════════════════════════════════════════════
 
     testConnection: {
       async handler(ctx) {
-        const { host, port, secure } = this.settings.smtp;
-        this.logger.info(`[SMTP-DIAG] Testing connection to ${host}:${port} (secure=${secure})...`);
-
         try {
-          // First, test raw TCP connectivity using net module
-          const net = require("net");
-          const tcpResult = await new Promise((resolve, reject) => {
-            const socket = net.createConnection({ host, port, timeout: 15000 }, () => {
-              this.logger.info(`[SMTP-DIAG] TCP connection to ${host}:${port} SUCCEEDED`);
-              socket.destroy();
-              resolve(true);
+          if (this.settings.provider === "sendgrid") {
+            // Validate SendGrid API key by calling the /v3/scopes endpoint
+            const https = require("https");
+            const result = await new Promise((resolve, reject) => {
+              const req = https.request("https://api.sendgrid.com/v3/scopes", {
+                method: "GET",
+                headers: {
+                  "Authorization": `Bearer ${this.settings.sendgrid.apiKey}`,
+                },
+                timeout: 10000,
+              }, (res) => {
+                let data = "";
+                res.on("data", (chunk) => data += chunk);
+                res.on("end", () => {
+                  if (res.statusCode === 200) {
+                    resolve({ success: true });
+                  } else {
+                    reject(new Error(`SendGrid API returned ${res.statusCode}: ${data}`));
+                  }
+                });
+              });
+              req.on("error", reject);
+              req.on("timeout", () => { req.destroy(); reject(new Error("SendGrid API timeout")); });
+              req.end();
             });
-            socket.on("timeout", () => {
-              this.logger.error(`[SMTP-DIAG] TCP connection to ${host}:${port} TIMED OUT after 15s`);
-              socket.destroy();
-              reject(new Error(`TCP connection to ${host}:${port} timed out`));
-            });
-            socket.on("error", (err) => {
-              this.logger.error(`[SMTP-DIAG] TCP connection to ${host}:${port} FAILED: ${err.message}`);
-              reject(err);
-            });
-          });
 
-          // If TCP works, test SMTP handshake via Nodemailer
-          this.logger.info(`[SMTP-DIAG] TCP OK. Now testing SMTP handshake...`);
-          const transporter = this.getTransporter();
-          await transporter.verify();
-          this.logger.info(`[SMTP-DIAG] SMTP verify PASSED`);
-
-          return {
-            success: true,
-            message: "Email service connection verified",
-            config: { host, port, secure, from: this.settings.from },
-          };
+            this.logger.info("[EMAIL] SendGrid API connection verified");
+            return {
+              success: true,
+              message: "SendGrid email service configured correctly",
+              config: { provider: "sendgrid", from: this.settings.from },
+            };
+          } else {
+            // SMTP test
+            const transporter = this.getTransporter();
+            await transporter.verify();
+            this.logger.info("[EMAIL] SMTP connection verified");
+            return {
+              success: true,
+              message: "SMTP email service configured correctly",
+              config: {
+                provider: "smtp",
+                host: this.settings.smtp.host,
+                port: this.settings.smtp.port,
+                from: this.settings.from,
+              },
+            };
+          }
         } catch (error) {
-          this.logger.error(`[SMTP-DIAG] Connection test FAILED: ${error.message}`);
-          this.logger.error(`[SMTP-DIAG] Error code: ${error.code || "none"}, command: ${error.command || "none"}`);
+          this.logger.error(`[EMAIL] Connection test failed: ${error.message}`);
           throw new MoleculerClientError(
             `Email service connection failed: ${error.message}`,
             500,
@@ -187,7 +196,7 @@ module.exports = {
     },
 
     // ═══════════════════════════════════════════════
-    // GET EMAIL STATS (ADMIN)
+    // GET EMAIL STATS
     // ═══════════════════════════════════════════════
 
     getStats: {
@@ -195,6 +204,7 @@ module.exports = {
         return {
           success: true,
           stats: {
+            provider: this.settings.provider,
             emailsSentThisHour: this.emailCounter,
             limit: this.settings.maxEmailsPerHour,
             remaining: this.settings.maxEmailsPerHour - this.emailCounter,
@@ -215,7 +225,6 @@ module.exports = {
       async handler(ctx) {
         const { name, email, verificationToken } = ctx.params;
         const verificationLink = `${this.settings.frontendUrl}/verify-email?token=${verificationToken}`;
-
         try {
           await ctx.call("email.sendWithTemplate", {
             to: email,
@@ -265,7 +274,6 @@ module.exports = {
       async handler(ctx) {
         const { name, email, verificationToken } = ctx.params;
         const verificationLink = `${this.settings.frontendUrl}/verify-email?token=${verificationToken}`;
-
         try {
           await ctx.call("email.sendWithTemplate", {
             to: email,
@@ -283,7 +291,6 @@ module.exports = {
       async handler(ctx) {
         const { name, email, resetToken } = ctx.params;
         const resetLink = `${this.settings.frontendUrl}/reset-password?token=${resetToken}`;
-
         try {
           await ctx.call("email.sendWithTemplate", {
             to: email,
@@ -343,49 +350,120 @@ module.exports = {
   // ═══════════════════════════════════════════════
 
   methods: {
+    /**
+     * Send email via SendGrid v3 HTTP API (uses native https — no npm dependency needed)
+     */
+    async sendViaSendGrid(mailOptions) {
+      const https = require("https");
+
+      const payload = JSON.stringify({
+        personalizations: [{ to: [{ email: mailOptions.to }] }],
+        from: { email: mailOptions.from },
+        subject: mailOptions.subject,
+        content: [
+          ...(mailOptions.html ? [{ type: "text/html", value: mailOptions.html }] : []),
+          ...(mailOptions.text ? [{ type: "text/plain", value: mailOptions.text }] : []),
+        ],
+      });
+
+      return new Promise((resolve, reject) => {
+        const req = https.request("https://api.sendgrid.com/v3/mail/send", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${this.settings.sendgrid.apiKey}`,
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(payload),
+          },
+          timeout: 15000,
+        }, (res) => {
+          let data = "";
+          res.on("data", (chunk) => data += chunk);
+          res.on("end", () => {
+            // SendGrid returns 202 Accepted on success (empty body)
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              resolve({
+                success: true,
+                messageId: res.headers["x-message-id"] || "sendgrid-accepted",
+                accepted: [mailOptions.to],
+              });
+            } else {
+              let errorMsg;
+              try {
+                const json = JSON.parse(data);
+                errorMsg = json.errors ? json.errors.map(e => e.message).join("; ") : data;
+              } catch (e) {
+                errorMsg = data || `HTTP ${res.statusCode}`;
+              }
+              reject(new Error(`SendGrid API error (${res.statusCode}): ${errorMsg}`));
+            }
+          });
+        });
+
+        req.on("error", reject);
+        req.on("timeout", () => {
+          req.destroy();
+          reject(new Error("SendGrid API request timeout"));
+        });
+        req.write(payload);
+        req.end();
+      });
+    },
+
+    /**
+     * Send email via Nodemailer SMTP (local dev fallback)
+     */
+    async sendViaSMTP(mailOptions) {
+      const transporter = this.getTransporter();
+      const info = await transporter.sendMail(mailOptions);
+      return {
+        success: true,
+        messageId: info.messageId,
+        accepted: info.accepted,
+      };
+    },
+
+    /**
+     * Get or create Nodemailer transporter (SMTP only)
+     */
     getTransporter() {
       if (!this.transporter) {
+        const nodemailer = require("nodemailer");
         this.transporter = nodemailer.createTransport(this.settings.smtp);
       }
       return this.transporter;
     },
 
+    /**
+     * Send with retry logic — routes to SendGrid or SMTP
+     */
     async sendWithRetry(mailOptions) {
       const maxAttempts = this.settings.retryAttempts;
       const delays = this.settings.retryDelays;
+      const provider = this.settings.provider;
 
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
-          const transporter = this.getTransporter();
-          const info = await transporter.sendMail(mailOptions);
-
-          if (attempt > 0) {
-            this.logger.info(`Email sent to ${mailOptions.to} on attempt ${attempt + 1}`);
+          let result;
+          if (provider === "sendgrid") {
+            result = await this.sendViaSendGrid(mailOptions);
           } else {
-            this.logger.info(`Email sent to ${mailOptions.to}: ${mailOptions.subject}`);
+            result = await this.sendViaSMTP(mailOptions);
           }
 
-          return {
-            success: true,
-            messageId: info.messageId,
-            accepted: info.accepted,
-            attempt: attempt + 1,
-          };
+          result.attempt = attempt + 1;
+
+          if (attempt > 0) {
+            this.logger.info(`Email sent to ${mailOptions.to} on attempt ${attempt + 1} via ${provider}`);
+          } else {
+            this.logger.info(`Email sent to ${mailOptions.to}: "${mailOptions.subject}" via ${provider}`);
+          }
+
+          return result;
         } catch (error) {
           const isLastAttempt = attempt === maxAttempts - 1;
 
-          // Log detailed error info
-          this.logger.warn(`[SMTP-SEND] Attempt ${attempt + 1} failed: ${error.message} (code=${error.code || "none"}, command=${error.command || "none"})`);
-
           if (isLastAttempt) {
-            this.logger.error(`Failed to send email to ${mailOptions.to} after ${maxAttempts} attempts:`, error);
-
-            // Recreate transporter on final failure (connection may be stale)
-            if (this.transporter) {
-              this.transporter.close();
-              this.transporter = null;
-            }
-
+            this.logger.error(`Failed to send email to ${mailOptions.to} after ${maxAttempts} attempts via ${provider}:`, error);
             throw new MoleculerClientError(
               `Failed to send email after ${maxAttempts} attempts: ${error.message}`,
               500,
@@ -393,17 +471,8 @@ module.exports = {
             );
           }
 
-          // Recreate transporter between retries if connection error
-          if (error.code === "ETIMEDOUT" || error.code === "ECONNREFUSED" || error.code === "ESOCKET") {
-            this.logger.warn(`[SMTP-SEND] Recreating transporter due to connection error...`);
-            if (this.transporter) {
-              this.transporter.close();
-              this.transporter = null;
-            }
-          }
-
-          const delay = delays[attempt] || 5000;
-          this.logger.warn(`Retrying in ${delay}ms...`);
+          const delay = delays[attempt] || 2000;
+          this.logger.warn(`Email attempt ${attempt + 1} failed via ${provider}: ${error.message}. Retrying in ${delay}ms...`);
           await this.sleep(delay);
         }
       }
@@ -450,21 +519,26 @@ module.exports = {
   },
 
   async started() {
-    const { host, port, secure, auth } = this.settings.smtp;
-    this.logger.info(`Email service started (Nodemailer SMTP)`);
-    this.logger.info(`SMTP config: ${host}:${port} secure=${secure}`);
-    this.logger.info(`SMTP auth user: ${auth.user || "NOT SET"}`);
-    this.logger.info(`SMTP auth pass: ${auth.pass ? "****SET****" : "NOT SET"}`);
-    this.logger.info(`SMTP pass length: ${auth.pass ? auth.pass.length : 0} chars`);
+    const provider = this.settings.provider;
+    this.logger.info(`Email service started — provider: ${provider.toUpperCase()}`);
+
+    if (provider === "sendgrid") {
+      this.logger.info(`SendGrid API Key: ${this.settings.sendgrid.apiKey ? "****SET****" : "NOT SET"}`);
+    } else {
+      const { host, port, secure, auth } = this.settings.smtp;
+      this.logger.info(`SMTP: ${host}:${port} secure=${secure}`);
+      this.logger.info(`SMTP auth: ${auth.user || "NOT SET"}`);
+    }
+
     this.logger.info(`From: ${this.settings.from}`);
     this.logger.info(`Rate Limit: ${this.settings.maxEmailsPerHour}/hour, Retries: ${this.settings.retryAttempts}`);
 
     // Test connection on startup
     try {
       await this.actions.testConnection();
+      this.logger.info(`Email connection test PASSED (${provider})`);
     } catch (error) {
-      this.logger.warn(`SMTP startup test failed: ${error.message}`);
-      this.logger.warn(`This may be a transient issue — emails will retry on send.`);
+      this.logger.warn(`Email connection test FAILED (${provider}): ${error.message}`);
     }
   },
 
