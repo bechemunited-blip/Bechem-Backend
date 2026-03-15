@@ -59,6 +59,10 @@ const UserSchema = new Schema(
       type: String,
       default: null,
     },
+    headerImage: {
+      type: String,
+      default: null,
+    },
     
     // Role
     role: {

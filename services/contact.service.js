@@ -39,7 +39,13 @@ module.exports = {
         message: { type: "string", min: 10, max: 2000, trim: true },
       },
       async handler(ctx) {
-        const { firstName, lastName, email, phone, message } = ctx.params;
+        // Strip HTML tags to prevent stored XSS
+        const stripHtml = (str) => str ? str.replace(/<[^>]*>/g, "").trim() : str;
+        const firstName = stripHtml(ctx.params.firstName);
+        const lastName = stripHtml(ctx.params.lastName);
+        const email = ctx.params.email;
+        const phone = ctx.params.phone;
+        const message = stripHtml(ctx.params.message);
         let submission;
 
         try {
