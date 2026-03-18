@@ -506,6 +506,70 @@ module.exports = {
     },
 
     // ═══════════════════════════════════════════════
+    // UPLOAD AVATAR (Authenticated - Multipart)
+    // ═══════════════════════════════════════════════
+
+    uploadAvatar: {
+      auth: "required",
+      async handler(ctx) {
+        const userId = ctx.meta.user?.id;
+
+        if (!userId) {
+          throw new MoleculerClientError(
+            "Authentication required",
+            401,
+            "UNAUTHORIZED"
+          );
+        }
+
+        try {
+          // Delegate the file upload to the media service
+          // ctx.params is the file stream, ctx.meta has filename/mimetype
+          // We inject the entityType and category for the correct folder path
+          ctx.meta.$multipart = {
+            ...(ctx.meta.$multipart || {}),
+            type: "image",
+            entityType: "users",
+            category: "avatars",
+          };
+
+          const uploadResult = await ctx.call("media.upload", ctx.params, {
+            meta: ctx.meta,
+          });
+
+          if (!uploadResult.success) {
+            throw new MoleculerClientError(
+              "Avatar upload failed",
+              400,
+              "UPLOAD_FAILED"
+            );
+          }
+
+          // Update user's avatar field with the Cloudinary URL
+          const user = await ctx.call("user.model.updateById", {
+            id: userId,
+            avatar: uploadResult.file.url,
+          });
+
+          this.logger.info(`Avatar uploaded for user ${userId}: ${uploadResult.file.url}`);
+
+          return {
+            success: true,
+            message: "Avatar uploaded successfully",
+            user: this.sanitizeUser(user),
+          };
+        } catch (error) {
+          this.logger.error("Avatar upload failed:", error);
+          throw new MoleculerClientError(
+            error.message || "Avatar upload failed",
+            error.code || 400,
+            error.type || "AVATAR_UPLOAD_FAILED"
+          );
+        }
+      },
+    },
+
+    // ═══════════════════════════════════════════════
     // CHANGE PASSWORD (Authenticated)
     // ═══════════════════════════════════════════════
 
