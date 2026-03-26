@@ -1,8 +1,8 @@
-// services/email.service.js - BUFC Backend Email Service (ENHANCED)
-// Handles email sending with Nodemailer, retry logic, rate limiting, and event-driven triggers
+// services/email.service.js - BUFC Backend Email Service
+// Uses SendGrid HTTP API (port 443) when SENDGRID_API_KEY is set — works on Render free tier
+// Falls back to Nodemailer SMTP when no SendGrid key (for local dev with Gmail)
 "use strict";
 
-const nodemailer = require("nodemailer");
 const Handlebars = require("handlebars");
 const { MoleculerClientError } = require("moleculer").Errors;
 
@@ -12,7 +12,16 @@ module.exports = {
   dependencies: ["template.model"],
 
   settings: {
-    // SMTP Configuration
+    // Provider selection: SendGrid (HTTP API over HTTPS) or SMTP (Nodemailer)
+    provider: process.env.SENDGRID_API_KEY ? "sendgrid" : "smtp",
+
+    // SendGrid config
+    sendgrid: {
+      apiKey: process.env.SENDGRID_API_KEY,
+      apiUrl: "https://api.sendgrid.com/v3/mail/send",
+    },
+
+    // SMTP fallback config (local dev only — blocked on Render free tier)
     smtp: {
       host: process.env.SMTP_HOST || "smtp.gmail.com",
       port: parseInt(process.env.SMTP_PORT) || 587,
@@ -21,19 +30,25 @@ module.exports = {
         user: process.env.USER_MAIL,
         pass: process.env.USER_PASSWORD,
       },
+      connectionTimeout: 30000,
+      greetingTimeout: 30000,
+      socketTimeout: 30000,
+      tls: { rejectUnauthorized: false },
     },
+
+    // From address — must be verified in SendGrid (Single Sender Verification)
     from: process.env.FROM_EMAIL || process.env.USER_MAIL,
-    
+
     // URLs
     frontendUrl: process.env.FRONTEND_URL,
     baseUrl: process.env.BASE_URL,
 
-    // ENHANCEMENT 2: Rate limiting
+    // Rate limiting
     maxEmailsPerHour: 100,
-    
-    // ENHANCEMENT 1: Retry configuration
+
+    // Retry configuration
     retryAttempts: 3,
-    retryDelays: [5000, 10000, 20000], // Exponential backoff: 5s, 10s, 20s
+    retryDelays: [2000, 5000, 10000],
   },
 
   actions: {
@@ -51,7 +66,6 @@ module.exports = {
       async handler(ctx) {
         const { to, subject, html, text } = ctx.params;
 
-        // ENHANCEMENT 2: Check rate limit
         if (this.isRateLimited()) {
           throw new MoleculerClientError(
             "Email rate limit exceeded. Please try again later.",
@@ -68,12 +82,8 @@ module.exports = {
           text: text || this.stripHtml(html || ""),
         };
 
-        // ENHANCEMENT 1: Send with retry logic
         const result = await this.sendWithRetry(mailOptions);
-
-        // ENHANCEMENT 2: Increment email counter
         this.incrementEmailCounter();
-
         return result;
       },
     },
@@ -92,7 +102,6 @@ module.exports = {
         const { to, templateName, variables = {} } = ctx.params;
 
         try {
-          // Get template
           const template = await ctx.call("template.model.findOne", {
             query: { name: templateName, isActive: true },
           });
@@ -105,18 +114,16 @@ module.exports = {
             );
           }
 
-          // Render template
           const renderedContent = this.renderTemplate(template.content, variables);
           const subject = this.renderTemplate(template.subject, variables);
 
-          // Send email
           return await ctx.call("email.send", {
             to,
             subject,
             html: renderedContent,
           });
         } catch (error) {
-          this.logger.error(`❌ Failed to send templated email to ${to}:`, error);
+          this.logger.error(`Failed to send templated email to ${to}:`, error);
           throw error;
         }
       },
@@ -129,23 +136,56 @@ module.exports = {
     testConnection: {
       async handler(ctx) {
         try {
-          const transporter = this.getTransporter();
-          await transporter.verify();
+          if (this.settings.provider === "sendgrid") {
+            // Validate SendGrid API key by calling the /v3/scopes endpoint
+            const https = require("https");
+            const result = await new Promise((resolve, reject) => {
+              const req = https.request("https://api.sendgrid.com/v3/scopes", {
+                method: "GET",
+                headers: {
+                  "Authorization": `Bearer ${this.settings.sendgrid.apiKey}`,
+                },
+                timeout: 10000,
+              }, (res) => {
+                let data = "";
+                res.on("data", (chunk) => data += chunk);
+                res.on("end", () => {
+                  if (res.statusCode === 200) {
+                    resolve({ success: true });
+                  } else {
+                    reject(new Error(`SendGrid API returned ${res.statusCode}: ${data}`));
+                  }
+                });
+              });
+              req.on("error", reject);
+              req.on("timeout", () => { req.destroy(); reject(new Error("SendGrid API timeout")); });
+              req.end();
+            });
 
-          this.logger.info("✅ Email service connection verified");
-
-          return {
-            success: true,
-            message: "Email service is configured correctly",
-            config: {
-              host: this.settings.smtp.host,
-              port: this.settings.smtp.port,
-              secure: this.settings.smtp.secure,
-              from: this.settings.from,
-            },
-          };
+            this.logger.info("[EMAIL] SendGrid API connection verified");
+            return {
+              success: true,
+              message: "SendGrid email service configured correctly",
+              config: { provider: "sendgrid", from: this.settings.from },
+            };
+          } else {
+            // SMTP test
+            const transporter = this.getTransporter();
+            await transporter.verify();
+            this.logger.info("[EMAIL] SMTP connection verified");
+            return {
+              success: true,
+              message: "SMTP email service configured correctly",
+              config: {
+                provider: "smtp",
+                host: this.settings.smtp.host,
+                port: this.settings.smtp.port,
+                from: this.settings.from,
+              },
+            };
+          }
         } catch (error) {
-          this.logger.error("❌ Email service connection failed:", error);
+          this.logger.error(`[EMAIL] Connection test failed: ${error.message}`);
           throw new MoleculerClientError(
             `Email service connection failed: ${error.message}`,
             500,
@@ -156,7 +196,7 @@ module.exports = {
     },
 
     // ═══════════════════════════════════════════════
-    // GET EMAIL STATS (ADMIN)
+    // GET EMAIL STATS
     // ═══════════════════════════════════════════════
 
     getStats: {
@@ -164,6 +204,7 @@ module.exports = {
         return {
           success: true,
           stats: {
+            provider: this.settings.provider,
             emailsSentThisHour: this.emailCounter,
             limit: this.settings.maxEmailsPerHour,
             remaining: this.settings.maxEmailsPerHour - this.emailCounter,
@@ -180,170 +221,111 @@ module.exports = {
   // ═══════════════════════════════════════════════
 
   events: {
-    /**
-     * Send email verification when user registers
-     */
     "user.registered": {
       async handler(ctx) {
         const { name, email, verificationToken } = ctx.params;
-
         const verificationLink = `${this.settings.frontendUrl}/verify-email?token=${verificationToken}`;
-
         try {
           await ctx.call("email.sendWithTemplate", {
             to: email,
             templateName: "email_verification",
-            variables: {
-              name,
-              verificationLink,
-              frontendUrl: this.settings.frontendUrl,
-            },
+            variables: { name, verificationLink, frontendUrl: this.settings.frontendUrl },
           });
-
-          this.logger.info(`✅ Verification email sent to ${email}`);
+          this.logger.info(`Verification email sent to ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send verification email to ${email}:`, error);
+          this.logger.error(`Failed to send verification email to ${email}:`, error);
         }
       },
     },
 
-    /**
-     * Send welcome email after email is verified
-     */
     "user.verified": {
       async handler(ctx) {
         const { name, email } = ctx.params;
-
         try {
           await ctx.call("email.sendWithTemplate", {
             to: email,
             templateName: "welcome",
-            variables: {
-              name,
-              frontendUrl: this.settings.frontendUrl,
-            },
+            variables: { name, frontendUrl: this.settings.frontendUrl },
           });
-
-          this.logger.info(`✅ Welcome email sent to ${email}`);
+          this.logger.info(`Welcome email sent to ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send welcome email to ${email}:`, error);
+          this.logger.error(`Failed to send welcome email to ${email}:`, error);
         }
       },
     },
 
-    /**
-     * Send welcome email for OAuth users
-     */
     "user.oauth.registered": {
       async handler(ctx) {
         const { name, email, provider } = ctx.params;
-
         try {
           await ctx.call("email.sendWithTemplate", {
             to: email,
             templateName: "welcome",
-            variables: {
-              name,
-              frontendUrl: this.settings.frontendUrl,
-              oauthProvider: provider,
-            },
+            variables: { name, frontendUrl: this.settings.frontendUrl, oauthProvider: provider },
           });
-
-          this.logger.info(`✅ Welcome email sent to OAuth user ${email}`);
+          this.logger.info(`Welcome email sent to OAuth user ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send OAuth welcome email to ${email}:`, error);
+          this.logger.error(`Failed to send OAuth welcome email to ${email}:`, error);
         }
       },
     },
 
-    /**
-     * Send verification email again
-     */
     "user.verification.resent": {
       async handler(ctx) {
         const { name, email, verificationToken } = ctx.params;
-
         const verificationLink = `${this.settings.frontendUrl}/verify-email?token=${verificationToken}`;
-
         try {
           await ctx.call("email.sendWithTemplate", {
             to: email,
             templateName: "email_verification",
-            variables: {
-              name,
-              verificationLink,
-              frontendUrl: this.settings.frontendUrl,
-            },
+            variables: { name, verificationLink, frontendUrl: this.settings.frontendUrl },
           });
-
-          this.logger.info(`✅ Verification email resent to ${email}`);
+          this.logger.info(`Verification email resent to ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to resend verification email to ${email}:`, error);
+          this.logger.error(`Failed to resend verification email to ${email}:`, error);
         }
       },
     },
 
-    /**
-     * Send password reset email
-     */
     "user.password.reset.requested": {
       async handler(ctx) {
         const { name, email, resetToken } = ctx.params;
-
         const resetLink = `${this.settings.frontendUrl}/reset-password?token=${resetToken}`;
-
         try {
           await ctx.call("email.sendWithTemplate", {
             to: email,
             templateName: "password_reset",
-            variables: {
-              name,
-              resetLink,
-              frontendUrl: this.settings.frontendUrl,
-            },
+            variables: { name, resetLink, frontendUrl: this.settings.frontendUrl },
           });
-
-          this.logger.info(`✅ Password reset email sent to ${email}`);
+          this.logger.info(`Password reset email sent to ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send password reset email to ${email}:`, error);
+          this.logger.error(`Failed to send password reset email to ${email}:`, error);
         }
       },
     },
 
-    /**
-     * Send confirmation email when password reset is completed
-     */
     "user.password.reset.completed": {
       async handler(ctx) {
         const { name, email } = ctx.params;
-
         try {
           await ctx.call("email.sendWithTemplate", {
             to: email,
             templateName: "password_reset_confirmation",
-            variables: {
-              name,
-              frontendUrl: this.settings.frontendUrl,
-            },
+            variables: { name, frontendUrl: this.settings.frontendUrl },
           });
-
-          this.logger.info(`✅ Password reset confirmation email sent to ${email}`);
+          this.logger.info(`Password reset confirmation email sent to ${email}`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send password reset confirmation to ${email}:`, error);
+          this.logger.error(`Failed to send password reset confirmation to ${email}:`, error);
         }
       },
     },
 
-    /**
-     * Send notification to admin when contact form is submitted
-     */
     "contact.submitted": {
       async handler(ctx) {
         const { firstName, lastName, email, message } = ctx.params;
-
         try {
           await ctx.call("email.send", {
-            to: process.env.USER_MAIL, // Admin email
+            to: process.env.USER_MAIL,
             subject: `New Contact Form Submission from ${firstName} ${lastName}`,
             html: `
               <h2>New Contact Form Submission</h2>
@@ -355,10 +337,9 @@ module.exports = {
               <p><small>Submitted at ${new Date().toLocaleString()}</small></p>
             `,
           });
-
-          this.logger.info(`✅ Contact form notification sent to admin`);
+          this.logger.info(`Contact form notification sent to admin`);
         } catch (error) {
-          this.logger.error(`❌ Failed to send contact notification:`, error);
+          this.logger.error(`Failed to send contact notification:`, error);
         }
       },
     },
@@ -370,44 +351,119 @@ module.exports = {
 
   methods: {
     /**
-     * Get or create nodemailer transporter
+     * Send email via SendGrid v3 HTTP API (uses native https — no npm dependency needed)
+     */
+    async sendViaSendGrid(mailOptions) {
+      const https = require("https");
+
+      const payload = JSON.stringify({
+        personalizations: [{ to: [{ email: mailOptions.to }] }],
+        from: { email: mailOptions.from },
+        subject: mailOptions.subject,
+        content: [
+          ...(mailOptions.text ? [{ type: "text/plain", value: mailOptions.text }] : []),
+          ...(mailOptions.html ? [{ type: "text/html", value: mailOptions.html }] : []),
+        ],
+      });
+
+      return new Promise((resolve, reject) => {
+        const req = https.request("https://api.sendgrid.com/v3/mail/send", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${this.settings.sendgrid.apiKey}`,
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(payload),
+          },
+          timeout: 15000,
+        }, (res) => {
+          let data = "";
+          res.on("data", (chunk) => data += chunk);
+          res.on("end", () => {
+            // SendGrid returns 202 Accepted on success (empty body)
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              resolve({
+                success: true,
+                messageId: res.headers["x-message-id"] || "sendgrid-accepted",
+                accepted: [mailOptions.to],
+              });
+            } else {
+              let errorMsg;
+              try {
+                const json = JSON.parse(data);
+                errorMsg = json.errors ? json.errors.map(e => e.message).join("; ") : data;
+              } catch (e) {
+                errorMsg = data || `HTTP ${res.statusCode}`;
+              }
+              reject(new Error(`SendGrid API error (${res.statusCode}): ${errorMsg}`));
+            }
+          });
+        });
+
+        req.on("error", reject);
+        req.on("timeout", () => {
+          req.destroy();
+          reject(new Error("SendGrid API request timeout"));
+        });
+        req.write(payload);
+        req.end();
+      });
+    },
+
+    /**
+     * Send email via Nodemailer SMTP (local dev fallback)
+     */
+    async sendViaSMTP(mailOptions) {
+      const transporter = this.getTransporter();
+      const info = await transporter.sendMail(mailOptions);
+      return {
+        success: true,
+        messageId: info.messageId,
+        accepted: info.accepted,
+      };
+    },
+
+    /**
+     * Get or create Nodemailer transporter (SMTP only)
      */
     getTransporter() {
       if (!this.transporter) {
-        this.transporter = require("nodemailer").createTransport(this.settings.smtp);
+        const nodemailer = require("nodemailer");
+        this.transporter = nodemailer.createTransport(this.settings.smtp);
       }
       return this.transporter;
     },
 
     /**
-     * ENHANCEMENT 1: Send email with retry logic
+     * Send with retry logic — routes to SendGrid or SMTP
      */
     async sendWithRetry(mailOptions) {
-      const transporter = this.getTransporter();
       const maxAttempts = this.settings.retryAttempts;
       const delays = this.settings.retryDelays;
+      const provider = this.settings.provider;
 
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
-          const info = await transporter.sendMail(mailOptions);
-
-          if (attempt > 0) {
-            this.logger.info(`✅ Email sent to ${mailOptions.to} on attempt ${attempt + 1}`);
+          let result;
+          if (provider === "sendgrid") {
+            result = await this.sendViaSendGrid(mailOptions);
           } else {
-            this.logger.info(`✅ Email sent to ${mailOptions.to}: ${mailOptions.subject}`);
+            result = await this.sendViaSMTP(mailOptions);
           }
 
-          return {
-            success: true,
-            messageId: info.messageId,
-            accepted: info.accepted,
-            attempt: attempt + 1,
-          };
+          result.attempt = attempt + 1;
+
+          if (attempt > 0) {
+            this.logger.info(`Email sent to ${mailOptions.to} on attempt ${attempt + 1} via ${provider}`);
+          } else {
+            this.logger.info(`Email sent to ${mailOptions.to}: "${mailOptions.subject}" via ${provider}`);
+          }
+
+          return result;
         } catch (error) {
           const isLastAttempt = attempt === maxAttempts - 1;
-          
+
           if (isLastAttempt) {
-            this.logger.error(`❌ Failed to send email to ${mailOptions.to} after ${maxAttempts} attempts:`, error);
+            this.logger.error(`Failed to send email to ${mailOptions.to} after ${maxAttempts} attempts via ${provider}:`, error);
             throw new MoleculerClientError(
               `Failed to send email after ${maxAttempts} attempts: ${error.message}`,
               500,
@@ -415,44 +471,29 @@ module.exports = {
             );
           }
 
-          // Wait before retrying with exponential backoff
-          const delay = delays[attempt] || 5000;
-          this.logger.warn(`⚠️ Email send attempt ${attempt + 1} failed. Retrying in ${delay}ms...`);
+          const delay = delays[attempt] || 2000;
+          this.logger.warn(`Email attempt ${attempt + 1} failed via ${provider}: ${error.message}. Retrying in ${delay}ms...`);
           await this.sleep(delay);
         }
       }
     },
 
-    /**
-     * ENHANCEMENT 2: Check if rate limit is exceeded
-     */
     isRateLimited() {
-      // Reset counter if hour has passed
       if (Date.now() >= this.emailCounterResetTime) {
         this.emailCounter = 0;
-        this.emailCounterResetTime = Date.now() + 60 * 60 * 1000; // 1 hour from now
+        this.emailCounterResetTime = Date.now() + 60 * 60 * 1000;
       }
-
       return this.emailCounter >= this.settings.maxEmailsPerHour;
     },
 
-    /**
-     * ENHANCEMENT 2: Increment email counter
-     */
     incrementEmailCounter() {
       this.emailCounter++;
     },
 
-    /**
-     * Sleep helper for retry delays
-     */
     sleep(ms) {
       return new Promise(resolve => setTimeout(resolve, ms));
     },
 
-    /**
-     * Render template using Handlebars
-     */
     renderTemplate(template, variables = {}) {
       try {
         const compiledTemplate = Handlebars.compile(template);
@@ -463,9 +504,6 @@ module.exports = {
       }
     },
 
-    /**
-     * Strip HTML tags from string
-     */
     stripHtml(html) {
       return html.replace(/<[^>]*>/g, "");
     },
@@ -476,23 +514,31 @@ module.exports = {
   // ═══════════════════════════════════════════════
 
   async created() {
-    // ENHANCEMENT 2: Initialize rate limiting counters
     this.emailCounter = 0;
-    this.emailCounterResetTime = Date.now() + 60 * 60 * 1000; // 1 hour from now
+    this.emailCounterResetTime = Date.now() + 60 * 60 * 1000;
   },
 
   async started() {
-    this.logger.info("✅ Email service started (Enhanced with retry & rate limiting)");
-    this.logger.info(`SMTP Host: ${this.settings.smtp.host}:${this.settings.smtp.port}`);
+    const provider = this.settings.provider;
+    this.logger.info(`Email service started — provider: ${provider.toUpperCase()}`);
+
+    if (provider === "sendgrid") {
+      this.logger.info(`SendGrid API Key: ${this.settings.sendgrid.apiKey ? "****SET****" : "NOT SET"}`);
+    } else {
+      const { host, port, secure, auth } = this.settings.smtp;
+      this.logger.info(`SMTP: ${host}:${port} secure=${secure}`);
+      this.logger.info(`SMTP auth: ${auth.user || "NOT SET"}`);
+    }
+
     this.logger.info(`From: ${this.settings.from}`);
-    this.logger.info(`Rate Limit: ${this.settings.maxEmailsPerHour} emails/hour`);
-    this.logger.info(`Retry Attempts: ${this.settings.retryAttempts} with exponential backoff`);
+    this.logger.info(`Rate Limit: ${this.settings.maxEmailsPerHour}/hour, Retries: ${this.settings.retryAttempts}`);
 
     // Test connection on startup
     try {
       await this.actions.testConnection();
+      this.logger.info(`Email connection test PASSED (${provider})`);
     } catch (error) {
-      this.logger.warn("⚠️ Email service connection test failed on startup");
+      this.logger.warn(`Email connection test FAILED (${provider}): ${error.message}`);
     }
   },
 

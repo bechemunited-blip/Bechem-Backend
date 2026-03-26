@@ -1,0 +1,42 @@
+# ── Dependencies ──────────────────────────────────────────────────────────────
+# Always excluded — copied from builder stage during Docker build
+node_modules
+
+# ── Environment secrets ───────────────────────────────────────────────────────
+# NEVER bake secrets into the image
+.env
+.env.*
+!.env.example
+
+# ── Version control ───────────────────────────────────────────────────────────
+.git
+.gitignore
+
+# ── Test artifacts ────────────────────────────────────────────────────────────
+coverage/
+tests/
+*.test.js
+*.spec.js
+
+# ── Development tooling & docs ────────────────────────────────────────────────
+.vscode/
+.idea/
+*.log
+logs/
+data/
+docs/
+README.md
+BUFC_Backend_API.postman_collection.json
+
+# ── Docker files themselves ───────────────────────────────────────────────────
+# (Not useful inside the image)
+Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# ── Claude AI working files ───────────────────────────────────────────────────
+.claude/
+
+# ── OS artifacts ──────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db

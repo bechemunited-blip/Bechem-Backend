@@ -1,0 +1,75 @@
+# render.yaml — BUFC Backend (monolith, free tier)
+#
+# All Moleculer services run in a single Node.js process (in-memory transporter).
+# No Redis add-on required. Estimated cost: $0/month.
+#
+# To scale to distributed mode in the future:
+#   Replace this file's content with render.distributed.yaml
+#
+# Setup checklist before first deploy:
+#   1. Set all sync:false secrets in the Render dashboard
+#   2. After first deploy, seed via Render Shell:
+#        npm run seed:admin && npm run seed:templates
+
+services:
+  - type: web
+    name: bufc-api
+    runtime: node
+    region: oregon
+    plan: free
+    branch: main
+    buildCommand: npm ci --omit=dev
+    startCommand: node runner.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 20.x
+      - key: LOG_LEVEL
+        value: info
+      # ── Database ──────────────────────────────────────────
+      - key: MONGO_URI
+        sync: false
+      # ── Auth ──────────────────────────────────────────────
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRY
+        value: 24h
+      # ── URLs ──────────────────────────────────────────────
+      - key: FRONTEND_URL
+        value: https://bufc-website.vercel.app
+      - key: BASE_URL
+        fromService:
+          type: web
+          name: bufc-api
+          property: host
+      # ── Google OAuth ───────────────────────────────────────
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALLBACK_URL
+        value: https://bufc-api.onrender.com/api/auth/google/callback
+      # ── Email (SendGrid HTTP API — SMTP ports blocked on Render free tier) ──
+      - key: SENDGRID_API_KEY
+        sync: false
+      - key: FROM_EMAIL
+        sync: false
+      # SMTP fallback (local dev only, not used on Render)
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: 587
+      - key: USER_MAIL
+        sync: false
+      - key: USER_PASSWORD
+        sync: false
+      # ── LiveScore API ──────────────────────────────────────
+      - key: LIVESCORE_API_KEY
+        sync: false
+      - key: LIVESCORE_API_SECRET
+        sync: false
+      - key: BECHEM_TEAM_ID
+        sync: false

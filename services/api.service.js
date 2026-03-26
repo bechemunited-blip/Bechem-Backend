@@ -11,7 +11,7 @@ const passport = require("passport");
 module.exports = {
   name: "api",
   mixins: [ApiGateway],
-
+  
   settings: {
     port: process.env.PORT || 3001,
 
@@ -19,6 +19,7 @@ module.exports = {
     cors: {
       origin: [
         "https://bufc-website.vercel.app",
+        "https://bufc-website-m1a3.vercel.app",
         "http://localhost:3000",
         "http://localhost:3001",
       ],
@@ -137,6 +138,36 @@ module.exports = {
           "POST /logout": "users.logout",
         },
         bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // ════════════════════════════════════════
+      // USER AVATAR UPLOAD (Authenticated - Multipart)
+      // ════════════════════════════════════════
+      {
+        path: "/api/user/avatar",
+        authorization: true,
+        authentication: true,
+        mappingPolicy: "restrict",
+
+        // Disable JSON/urlencoded parsers for multipart file uploads
+        bodyParsers: {
+          json: false,
+          urlencoded: false,
+        },
+
+        // Busboy config for avatar upload
+        busboyConfig: {
+          limits: {
+            files: 1,
+            fileSize: 10 * 1024 * 1024, // 10MB for avatars
+          },
+        },
+
+        whitelist: ["users.uploadAvatar"],
+
+        aliases: {
+          "POST /": "multipart:users.uploadAvatar",
+        },
       },
 
       // ════════════════════════════════════════
@@ -601,6 +632,43 @@ module.exports = {
           if (req.$params?.id) ctx.params.id = req.$params.id;
         },
         bodyParsers: { json: { limit: "1MB" } },
+      },
+      // MEDIA UPLOAD ROUTES (Authenticated)
+      // ════════════════════════════════════════
+      {
+        path: "/api/media",
+        authorization: true,
+        authentication: true,
+        mappingPolicy: "restrict",
+
+        // Disable JSON/urlencoded parsers for multipart file uploads
+        bodyParsers: {
+          json: false,
+          urlencoded: false,
+        },
+
+        // Busboy config for multipart file handling
+        busboyConfig: {
+          limits: {
+            files: 10,
+            fileSize: 100 * 1024 * 1024, // 100MB per file
+          },
+        },
+
+        whitelist: ["media.*"],
+
+        aliases: {
+          // Single file upload (multipart stream)
+          "POST /upload": "multipart:media.upload",
+          // Base64 upload (uses JSON body - handled by action params)
+          "POST /upload-base64": "media.uploadBase64",
+          // Delete file (POST because publicId contains slashes)
+          "POST /delete": "media.delete",
+          // Get file info (POST because publicId contains slashes)
+          "POST /info": "media.getInfo",
+          // Get transformed URL
+          "POST /transform": "media.getTransformedUrl",
+        },
       },
 
       // HEALTH CHECK

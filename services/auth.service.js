@@ -33,12 +33,14 @@ module.exports = {
 
     register: {
       params: {
-        name: { type: "string", min: 2 },
+        name: { type: "string", min: 2, max: 100 },
         email: { type: "email" },
         password: { type: "string", min: 6 },
       },
       async handler(ctx) {
-        const { name, email, password } = ctx.params;
+        // Strip HTML tags to prevent stored XSS
+        const name = ctx.params.name.replace(/<[^>]*>/g, "").trim();
+        const { email, password } = ctx.params;
 
         // Check if email already exists
         const existingUser = await ctx.call("user.model.findOne", {
@@ -460,8 +462,9 @@ module.exports = {
 
     updateProfile: {
       params: {
-        name: { type: "string", optional: true, min: 2 },
+        name: { type: "string", optional: true, min: 2, max: 100 },
         avatar: { type: "string", optional: true },
+        headerImage: { type: "string", optional: true },
       },
       async handler(ctx) {
         const userId = ctx.meta.user?.id;
@@ -475,8 +478,19 @@ module.exports = {
         }
 
         const updates = {};
-        if (ctx.params.name) updates.name = ctx.params.name;
+        if (ctx.params.name) {
+          // Strip HTML tags to prevent stored XSS
+          updates.name = ctx.params.name.replace(/<[^>]*>/g, "").trim();
+          if (updates.name.length < 2) {
+            throw new MoleculerClientError(
+              "Name must be at least 2 characters after removing invalid characters",
+              400,
+              "VALIDATION_ERROR"
+            );
+          }
+        }
         if (ctx.params.avatar) updates.avatar = ctx.params.avatar;
+        if (ctx.params.headerImage) updates.headerImage = ctx.params.headerImage;
 
         const user = await ctx.call("user.model.updateById", {
           id: userId,
@@ -488,6 +502,70 @@ module.exports = {
           message: "Profile updated successfully",
           user: this.sanitizeUser(user),
         };
+      },
+    },
+
+    // ═══════════════════════════════════════════════
+    // UPLOAD AVATAR (Authenticated - Multipart)
+    // ═══════════════════════════════════════════════
+
+    uploadAvatar: {
+      auth: "required",
+      async handler(ctx) {
+        const userId = ctx.meta.user?.id;
+
+        if (!userId) {
+          throw new MoleculerClientError(
+            "Authentication required",
+            401,
+            "UNAUTHORIZED"
+          );
+        }
+
+        try {
+          // Delegate the file upload to the media service
+          // ctx.params is the file stream, ctx.meta has filename/mimetype
+          // We inject the entityType and category for the correct folder path
+          ctx.meta.$multipart = {
+            ...(ctx.meta.$multipart || {}),
+            type: "image",
+            entityType: "users",
+            category: "avatars",
+          };
+
+          const uploadResult = await ctx.call("media.upload", ctx.params, {
+            meta: ctx.meta,
+          });
+
+          if (!uploadResult.success) {
+            throw new MoleculerClientError(
+              "Avatar upload failed",
+              400,
+              "UPLOAD_FAILED"
+            );
+          }
+
+          // Update user's avatar field with the Cloudinary URL
+          const user = await ctx.call("user.model.updateById", {
+            id: userId,
+            avatar: uploadResult.file.url,
+          });
+
+          this.logger.info(`Avatar uploaded for user ${userId}: ${uploadResult.file.url}`);
+
+          return {
+            success: true,
+            message: "Avatar uploaded successfully",
+            user: this.sanitizeUser(user),
+          };
+        } catch (error) {
+          this.logger.error("Avatar upload failed:", error);
+          throw new MoleculerClientError(
+            error.message || "Avatar upload failed",
+            error.code || 400,
+            error.type || "AVATAR_UPLOAD_FAILED"
+          );
+        }
       },
     },
 
@@ -513,8 +591,10 @@ module.exports = {
 
         const { currentPassword, newPassword } = ctx.params;
 
-        // Get user
-        const user = await ctx.call("user.model.get", { id: userId });
+        // Get user (use findOne to include password field)
+        const user = await ctx.call("user.model.findOne", {
+          query: { _id: userId },
+        });
 
         // Verify current password
         const isValidPassword = await bcrypt.compare(
@@ -1068,6 +1148,7 @@ module.exports = {
         email: userData.email,
         role: userData.role,
         avatar: userData.avatar,
+        headerImage: userData.headerImage || null,
         isActive: userData.isActive,
         isEmailVerified: userData.isEmailVerified,
         lastLogin: userData.lastLogin,
