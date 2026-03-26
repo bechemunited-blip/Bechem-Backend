@@ -952,6 +952,700 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "8. Fan Wall Posts",
+      "item": [
+        {
+          "name": "List Fan Posts (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/fan-posts?page=1&pageSize=20",
+              "host": ["{{base_url}}"],
+              "path": ["fan-posts"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Fan Posts by Fixture",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/fan-posts?fixtureId=FIXTURE_ID_HERE",
+              "host": ["{{base_url}}"],
+              "path": ["fan-posts"],
+              "query": [
+                { "key": "fixtureId", "value": "FIXTURE_ID_HERE" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Single Post",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/fan-posts/{{post_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["fan-posts", "{{post_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.success && jsonData.data) {",
+                  "    pm.environment.set(\"post_id\", jsonData.data._id);",
+                  "    console.log(\"Post ID saved:\", jsonData.data._id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Let's go Bechem United! Great win today!\",\n  \"imageUrl\": \"https://example.com/photo.jpg\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/fan-posts",
+              "host": ["{{base_url}}"],
+              "path": ["fan-posts"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Post",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Updated: Let's go Bechem United!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/fan-posts/{{post_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["fan-posts", "{{post_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Like Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fan-posts/{{post_id}}/like",
+              "host": ["{{base_url}}"],
+              "path": ["fan-posts", "{{post_id}}", "like"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Flag Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fan-posts/{{post_id}}/flag",
+              "host": ["{{base_url}}"],
+              "path": ["fan-posts", "{{post_id}}", "flag"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Post",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fan-posts/{{post_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["fan-posts", "{{post_id}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "9. Fan Posts Admin",
+      "item": [
+        {
+          "name": "List Flagged Posts",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/fan-posts/flagged",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "fan-posts", "flagged"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Pin Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/fan-posts/{{post_id}}/pin",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "fan-posts", "{{post_id}}", "pin"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Hide Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/fan-posts/{{post_id}}/hide",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "fan-posts", "{{post_id}}", "hide"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10. Comments",
+      "item": [
+        {
+          "name": "List Comments for Post",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/comments?entityType=fan_post&entityId={{post_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["comments"],
+              "query": [
+                { "key": "entityType", "value": "fan_post" },
+                { "key": "entityId", "value": "{{post_id}}" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Comment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.success && jsonData.data) {",
+                  "    pm.environment.set(\"comment_id\", jsonData.data._id);",
+                  "    console.log(\"Comment ID saved:\", jsonData.data._id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Great post! Go Bechem!\",\n  \"entityType\": \"fan_post\",\n  \"entityId\": \"{{post_id}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/comments",
+              "host": ["{{base_url}}"],
+              "path": ["comments"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reply to Comment",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Thanks! They played amazingly!\",\n  \"entityType\": \"fan_post\",\n  \"entityId\": \"{{post_id}}\",\n  \"parentCommentId\": \"{{comment_id}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/comments",
+              "host": ["{{base_url}}"],
+              "path": ["comments"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Like Comment",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/comments/{{comment_id}}/like",
+              "host": ["{{base_url}}"],
+              "path": ["comments", "{{comment_id}}", "like"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Comment",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Updated comment text\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/comments/{{comment_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["comments", "{{comment_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Comment",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/comments/{{comment_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["comments", "{{comment_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "[Admin] Hide Comment",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/comments/{{comment_id}}/hide",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "comments", "{{comment_id}}", "hide"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "11. Polls",
+      "item": [
+        {
+          "name": "List Polls (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/polls",
+              "host": ["{{base_url}}"],
+              "path": ["polls"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Poll",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/polls/{{poll_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["polls", "{{poll_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Poll Results",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/polls/{{poll_id}}/results",
+              "host": ["{{base_url}}"],
+              "path": ["polls", "{{poll_id}}", "results"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get My Vote",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/polls/{{poll_id}}/my-vote",
+              "host": ["{{base_url}}"],
+              "path": ["polls", "{{poll_id}}", "my-vote"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Vote on Poll",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selectedOptions\": [\"option_0\"]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/polls/{{poll_id}}/vote",
+              "host": ["{{base_url}}"],
+              "path": ["polls", "{{poll_id}}", "vote"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "12. Polls Admin",
+      "item": [
+        {
+          "name": "Create Poll",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.success && jsonData.data) {",
+                  "    pm.environment.set(\"poll_id\", jsonData.data._id);",
+                  "    console.log(\"Poll ID saved:\", jsonData.data._id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Who is your Man of the Match?\",\n  \"options\": [\"Player A\", \"Player B\", \"Player C\"],\n  \"type\": \"single_choice\",\n  \"showResultsBeforeEnd\": true,\n  \"status\": \"active\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/polls",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "polls"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Poll",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Updated: Who is your MOTM?\",\n  \"showResultsBeforeEnd\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/polls/{{poll_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "polls", "{{poll_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Close Poll",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/polls/{{poll_id}}/close",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "polls", "{{poll_id}}", "close"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Poll",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/polls/{{poll_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "polls", "{{poll_id}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "13. Community Events",
+      "item": [
+        {
+          "name": "List Events (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/events",
+              "host": ["{{base_url}}"],
+              "path": ["events"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Event",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/events/{{event_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["events", "{{event_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "RSVP to Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"attending\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/events/{{event_id}}/rsvp",
+              "host": ["{{base_url}}"],
+              "path": ["events", "{{event_id}}", "rsvp"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel RSVP",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/events/{{event_id}}/rsvp",
+              "host": ["{{base_url}}"],
+              "path": ["events", "{{event_id}}", "rsvp"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get My RSVP",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/events/{{event_id}}/my-rsvp",
+              "host": ["{{base_url}}"],
+              "path": ["events", "{{event_id}}", "my-rsvp"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Attendees",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/events/{{event_id}}/attendees",
+              "host": ["{{base_url}}"],
+              "path": ["events", "{{event_id}}", "attendees"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "14. Events Admin",
+      "item": [
+        {
+          "name": "Create Event",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.success && jsonData.data) {",
+                  "    pm.environment.set(\"event_id\", jsonData.data._id);",
+                  "    console.log(\"Event ID saved:\", jsonData.data._id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Fan Meetup at Nana Fosu Gyeabour Park\",\n  \"description\": \"Join us for a pre-match fan meetup! Meet fellow supporters and enjoy the atmosphere.\",\n  \"location\": \"Nana Fosu Gyeabour Park, Bechem\",\n  \"eventDate\": \"2026-04-15T14:00:00.000Z\",\n  \"capacity\": 100,\n  \"waitlistEnabled\": true,\n  \"rsvpDeadline\": \"2026-04-14T23:59:00.000Z\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/events",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "events"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Event",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated: Fan Meetup\",\n  \"capacity\": 150\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/admin/events/{{event_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "events", "{{event_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/events/{{event_id}}/cancel",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "events", "{{event_id}}", "cancel"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Event",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/events/{{event_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "events", "{{event_id}}"]
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ],
   "variable": [

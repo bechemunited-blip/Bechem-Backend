@@ -407,6 +407,202 @@ module.exports = {
         
         bodyParsers: { json: { limit: "1MB" } },
       },
+      // ════════════════════════════════════════
+      // FAN WALL POSTS (Public read + Auth write)
+      // ════════════════════════════════════════
+      {
+        path: "/api/fan-posts",
+        authorization: true,
+        authentication: true,
+        whitelist: [
+          "community-posts.list",
+          "community-posts.get",
+          "community-posts.create",
+          "community-posts.update",
+          "community-posts.delete",
+          "community-posts.like",
+          "community-posts.flag",
+        ],
+        aliases: {
+          "GET /": "community-posts.list",
+          "GET /:id": "community-posts.get",
+          "POST /": "community-posts.create",
+          "PATCH /:id": "community-posts.update",
+          "DELETE /:id": "community-posts.delete",
+          "POST /:id/like": "community-posts.like",
+          "POST /:id/flag": "community-posts.flag",
+        },
+        onBeforeCall(ctx, route, req) {
+          if (req.$params?.id) ctx.params.id = req.$params.id;
+        },
+        bodyParsers: { json: { limit: "2MB" } },
+      },
+
+      // FAN WALL POSTS - Admin moderation
+      {
+        path: "/api/admin/fan-posts",
+        authentication: true,
+        authorization: true,
+        whitelist: [
+          "community-posts.listFlagged",
+          "community-posts.pin",
+          "community-posts.hide",
+        ],
+        aliases: {
+          "GET /flagged": "community-posts.listFlagged",
+          "POST /:id/pin": "community-posts.pin",
+          "POST /:id/hide": "community-posts.hide",
+        },
+        onBeforeCall(ctx, route, req) {
+          if (req.$params?.id) ctx.params.id = req.$params.id;
+        },
+        bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // ════════════════════════════════════════
+      // COMMENTS (Public read + Auth write)
+      // ════════════════════════════════════════
+      {
+        path: "/api/comments",
+        authorization: true,
+        authentication: true,
+        whitelist: [
+          "comments.list",
+          "comments.create",
+          "comments.update",
+          "comments.delete",
+          "comments.like",
+        ],
+        aliases: {
+          "GET /": "comments.list",
+          "POST /": "comments.create",
+          "PATCH /:id": "comments.update",
+          "DELETE /:id": "comments.delete",
+          "POST /:id/like": "comments.like",
+        },
+        onBeforeCall(ctx, route, req) {
+          if (req.$params?.id) ctx.params.id = req.$params.id;
+        },
+        bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // COMMENTS - Admin moderation
+      {
+        path: "/api/admin/comments",
+        authentication: true,
+        authorization: true,
+        whitelist: ["comments.hide"],
+        aliases: {
+          "POST /:id/hide": "comments.hide",
+        },
+        onBeforeCall(ctx, route, req) {
+          if (req.$params?.id) ctx.params.id = req.$params.id;
+        },
+        bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // ════════════════════════════════════════
+      // POLLS (Public read + Auth vote)
+      // ════════════════════════════════════════
+      {
+        path: "/api/polls",
+        authorization: true,
+        authentication: true,
+        whitelist: [
+          "polls.list",
+          "polls.get",
+          "polls.vote",
+          "polls.results",
+          "polls.myVote",
+        ],
+        aliases: {
+          "GET /": "polls.list",
+          "GET /:id": "polls.get",
+          "POST /:id/vote": "polls.vote",
+          "GET /:id/results": "polls.results",
+          "GET /:id/my-vote": "polls.myVote",
+        },
+        onBeforeCall(ctx, route, req) {
+          if (req.$params?.id) ctx.params.id = req.$params.id;
+        },
+        bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // POLLS - Admin CRUD
+      {
+        path: "/api/admin/polls",
+        authentication: true,
+        authorization: true,
+        whitelist: [
+          "polls.create",
+          "polls.update",
+          "polls.close",
+          "polls.delete",
+        ],
+        aliases: {
+          "POST /": "polls.create",
+          "PATCH /:id": "polls.update",
+          "POST /:id/close": "polls.close",
+          "DELETE /:id": "polls.delete",
+        },
+        onBeforeCall(ctx, route, req) {
+          if (req.$params?.id) ctx.params.id = req.$params.id;
+        },
+        bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // ════════════════════════════════════════
+      // COMMUNITY EVENTS (Public read + Auth RSVP)
+      // ════════════════════════════════════════
+      {
+        path: "/api/events",
+        authorization: true,
+        authentication: true,
+        whitelist: [
+          "community-events.list",
+          "community-events.get",
+          "community-events.rsvp",
+          "community-events.cancelRsvp",
+          "community-events.myRsvp",
+          "community-events.attendees",
+        ],
+        aliases: {
+          "GET /": "community-events.list",
+          "GET /:id": "community-events.get",
+          "POST /:id/rsvp": "community-events.rsvp",
+          "DELETE /:id/rsvp": "community-events.cancelRsvp",
+          "GET /:id/my-rsvp": "community-events.myRsvp",
+          "GET /:id/attendees": "community-events.attendees",
+        },
+        onBeforeCall(ctx, route, req) {
+          if (req.$params?.id) ctx.params.id = req.$params.id;
+        },
+        bodyParsers: { json: { limit: "1MB" } },
+      },
+
+      // COMMUNITY EVENTS - Admin CRUD
+      {
+        path: "/api/admin/events",
+        authentication: true,
+        authorization: true,
+        whitelist: [
+          "community-events.create",
+          "community-events.update",
+          "community-events.cancel",
+          "community-events.delete",
+        ],
+        aliases: {
+          "POST /": "community-events.create",
+          "PATCH /:id": "community-events.update",
+          "POST /:id/cancel": "community-events.cancel",
+          "DELETE /:id": "community-events.delete",
+        },
+        onBeforeCall(ctx, route, req) {
+          if (req.$params?.id) ctx.params.id = req.$params.id;
+        },
+        bodyParsers: { json: { limit: "1MB" } },
+      },
+
       // HEALTH CHECK
       // ════════════════════════════════════════
       {

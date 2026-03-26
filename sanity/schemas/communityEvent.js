@@ -1,0 +1,26 @@
+export default {
+  name: "communityEvent",
+  title: "Community Event",
+  type: "document",
+  fields: [
+    { name: "title", title: "Title", type: "string", validation: (Rule) => Rule.required().max(200) },
+    { name: "description", title: "Description", type: "text", validation: (Rule) => Rule.required().max(5000) },
+    { name: "location", title: "Location", type: "string" },
+    { name: "eventDate", title: "Event Date", type: "datetime", validation: (Rule) => Rule.required() },
+    { name: "endDate", title: "End Date", type: "datetime" },
+    { name: "capacity", title: "Capacity", type: "number" },
+    { name: "imageUrl", title: "Image URL", type: "url" },
+    { name: "createdBy", title: "Created By", type: "string", validation: (Rule) => Rule.required() },
+    { name: "rsvpDeadline", title: "RSVP Deadline", type: "datetime" },
+    {
+      name: "status",
+      title: "Status",
+      type: "string",
+      options: { list: ["upcoming", "ongoing", "completed", "cancelled"] },
+      initialValue: "upcoming",
+    },
+    { name: "waitlistEnabled", title: "Waitlist Enabled", type: "boolean", initialValue: false },
+    { name: "attendeeCount", title: "Attendee Count", type: "number", initialValue: 0 },
+    { name: "waitlistCount", title: "Waitlist Count", type: "number", initialValue: 0 },
+  ],
+};

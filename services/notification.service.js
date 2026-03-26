@@ -28,6 +28,10 @@ module.exports = {
       contact_response: 90,
       admin_alert: 30,
       welcome: 90,
+      fan_post_alert: 7,
+      poll_update: 14,
+      event_update: 30,
+      event_reminder: 3,
     },
   },
 
@@ -50,8 +54,9 @@ module.exports = {
         type: { 
           type: "enum", 
           values: [
-            "system", "match_reminder", "match_result", 
-            "community_update", "contact_response", "admin_alert", "welcome"
+            "system", "match_reminder", "match_result",
+            "community_update", "contact_response", "admin_alert", "welcome",
+            "fan_post_alert", "poll_update", "event_update", "event_reminder"
           ],
           optional: true 
         },
@@ -506,8 +511,9 @@ module.exports = {
         type: { 
           type: "enum", 
           values: [
-            "system", "match_reminder", "match_result", 
-            "community_update", "contact_response", "admin_alert", "welcome"
+            "system", "match_reminder", "match_result",
+            "community_update", "contact_response", "admin_alert", "welcome",
+            "fan_post_alert", "poll_update", "event_update", "event_reminder"
           ]
         },
         title: { type: "string", min: 1, max: 200, trim: true },
@@ -636,8 +642,9 @@ module.exports = {
         type: { 
           type: "enum", 
           values: [
-            "system", "match_reminder", "match_result", 
-            "community_update", "contact_response", "admin_alert", "welcome"
+            "system", "match_reminder", "match_result",
+            "community_update", "contact_response", "admin_alert", "welcome",
+            "fan_post_alert", "poll_update", "event_update", "event_reminder"
           ]
         },
         title: { type: "string", min: 1, max: 200, trim: true },
@@ -926,6 +933,280 @@ module.exports = {
         //   },
         //   { parentCtx: ctx }
         // );
+      },
+    },
+
+    // ═══════════════════════════════════════════════
+    // COMMUNITY FEATURE EVENT LISTENERS
+    // ═══════════════════════════════════════════════
+
+    /**
+     * Alert admins when a fan post is flagged past threshold
+     */
+    "fan-post.flagged": {
+      async handler(ctx) {
+        const { postId, flagCount, autoHidden } = ctx.params;
+
+        if (flagCount < 5) return; // Only alert at threshold
+
+        this.logger.info(`🚩 Fan post ${postId} flagged ${flagCount} times (autoHidden: ${autoHidden})`);
+
+        try {
+          // Get all admin users
+          const admins = await ctx.call("users.model.find", {
+            query: { role: "admin", isActive: true },
+            fields: ["_id"],
+          });
+
+          if (admins && admins.length > 0) {
+            const adminIds = admins.map((a) => a._id.toString());
+            await this.actions.createBulk(
+              {
+                userIds: adminIds,
+                type: "fan_post_alert",
+                title: "Fan Post Flagged",
+                message: autoHidden
+                  ? `A fan post has been automatically hidden after ${flagCount} reports.`
+                  : `A fan post has been reported ${flagCount} times and needs review.`,
+                priority: "high",
+                relatedEntityType: "fan_post",
+                relatedEntityId: postId,
+                actionUrl: "/admin/fan-posts/flagged",
+                actionLabel: "Review Flagged Posts",
+              },
+              { parentCtx: ctx }
+            );
+          }
+        } catch (error) {
+          this.logger.error("Failed to create flag alert notification:", error);
+        }
+      },
+    },
+
+    /**
+     * Notify post author when someone comments on their post
+     */
+    "comment.created": {
+      async handler(ctx) {
+        const { entityType, entityId, authorId, authorName, isReply } = ctx.params;
+
+        if (entityType !== "fan_post") return;
+
+        try {
+          // Get the post to find the author
+          const sanityClient = require("../config/sanity");
+          const post = await sanityClient.getDocument(entityId);
+
+          if (!post || post.authorId === authorId) return; // Don't notify self
+
+          await this.actions.create(
+            {
+              userId: post.authorId,
+              type: "community_update",
+              title: isReply ? "New reply on your post" : "New comment on your post",
+              message: `${authorName} ${isReply ? "replied to a comment" : "commented"} on your post.`,
+              priority: "normal",
+              relatedEntityType: "fan_post",
+              relatedEntityId: entityId,
+              actionUrl: `/fan-posts/${entityId}`,
+              actionLabel: "View Post",
+            },
+            { parentCtx: ctx }
+          );
+        } catch (error) {
+          this.logger.error("Failed to create comment notification:", error);
+        }
+      },
+    },
+
+    /**
+     * Broadcast to all fans when a new poll is created
+     */
+    "poll.created": {
+      async handler(ctx) {
+        const { pollId, question } = ctx.params;
+
+        this.logger.info(`📊 New poll created: "${question}"`);
+
+        try {
+          const users = await ctx.call("users.model.find", {
+            query: { role: "fan", isActive: true },
+            fields: ["_id"],
+          });
+
+          if (users && users.length > 0) {
+            const userIds = users.map((u) => u._id.toString());
+            await this.actions.createBulk(
+              {
+                userIds,
+                type: "poll_update",
+                title: "New Poll",
+                message: `Have your say: "${question}"`,
+                priority: "normal",
+                relatedEntityType: "poll",
+                relatedEntityId: pollId,
+                actionUrl: `/polls/${pollId}`,
+                actionLabel: "Vote Now",
+              },
+              { parentCtx: ctx }
+            );
+          }
+        } catch (error) {
+          this.logger.error("Failed to broadcast poll notification:", error);
+        }
+      },
+    },
+
+    /**
+     * Notify voters when a poll is closed and results are available
+     */
+    "poll.closed": {
+      async handler(ctx) {
+        const { pollId, question, totalVotes } = ctx.params;
+
+        this.logger.info(`📊 Poll closed: "${question}" with ${totalVotes} votes`);
+
+        try {
+          // Get all voters for this poll from Sanity
+          const sanityClient = require("../config/sanity");
+          const votes = await sanityClient.fetch(
+            `*[_type == "pollVote" && pollId == $pollId]{ userId }`,
+            { pollId }
+          );
+
+          if (votes && votes.length > 0) {
+            const voterIds = [...new Set(votes.map((v) => v.userId))];
+            await this.actions.createBulk(
+              {
+                userIds: voterIds,
+                type: "poll_update",
+                title: "Poll Results Available",
+                message: `Results are in for "${question}" — see how everyone voted!`,
+                priority: "normal",
+                relatedEntityType: "poll",
+                relatedEntityId: pollId,
+                actionUrl: `/polls/${pollId}/results`,
+                actionLabel: "View Results",
+              },
+              { parentCtx: ctx }
+            );
+          }
+        } catch (error) {
+          this.logger.error("Failed to notify poll voters:", error);
+        }
+      },
+    },
+
+    /**
+     * Broadcast to all fans when a new community event is created
+     */
+    "community-event.created": {
+      async handler(ctx) {
+        const { eventId, title, eventDate, location } = ctx.params;
+
+        this.logger.info(`📅 New community event: "${title}"`);
+
+        try {
+          const users = await ctx.call("users.model.find", {
+            query: { role: "fan", isActive: true },
+            fields: ["_id"],
+          });
+
+          if (users && users.length > 0) {
+            const userIds = users.map((u) => u._id.toString());
+            const dateStr = new Date(eventDate).toLocaleDateString("en-GB", {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+            });
+
+            await this.actions.createBulk(
+              {
+                userIds,
+                type: "event_update",
+                title: "New Event",
+                message: `${title} — ${dateStr}${location ? ` at ${location}` : ""}. RSVP now!`,
+                priority: "normal",
+                relatedEntityType: "community_event",
+                relatedEntityId: eventId,
+                actionUrl: `/events/${eventId}`,
+                actionLabel: "RSVP",
+              },
+              { parentCtx: ctx }
+            );
+          }
+        } catch (error) {
+          this.logger.error("Failed to broadcast event notification:", error);
+        }
+      },
+    },
+
+    /**
+     * Notify attendees when an event is cancelled
+     */
+    "community-event.cancelled": {
+      async handler(ctx) {
+        const { eventId, title } = ctx.params;
+
+        this.logger.info(`❌ Event cancelled: "${title}"`);
+
+        try {
+          const sanityClient = require("../config/sanity");
+          const rsvps = await sanityClient.fetch(
+            `*[_type == "eventRsvp" && eventId == $eventId && status in ["attending", "waitlist"]]{ userId }`,
+            { eventId }
+          );
+
+          if (rsvps && rsvps.length > 0) {
+            const userIds = [...new Set(rsvps.map((r) => r.userId))];
+            await this.actions.createBulk(
+              {
+                userIds,
+                type: "event_update",
+                title: "Event Cancelled",
+                message: `The event "${title}" has been cancelled.`,
+                priority: "high",
+                relatedEntityType: "community_event",
+                relatedEntityId: eventId,
+                actionUrl: `/events/${eventId}`,
+                actionLabel: "View Details",
+              },
+              { parentCtx: ctx }
+            );
+          }
+        } catch (error) {
+          this.logger.error("Failed to notify event cancellation:", error);
+        }
+      },
+    },
+
+    /**
+     * Notify user promoted from waitlist
+     */
+    "community-event.rsvp-confirmed": {
+      async handler(ctx) {
+        const { eventId, userId, title } = ctx.params;
+
+        this.logger.info(`🎉 User ${userId} promoted from waitlist for "${title}"`);
+
+        try {
+          await this.actions.create(
+            {
+              userId,
+              type: "event_update",
+              title: "You're In!",
+              message: `A spot opened up — you've been moved off the waitlist for "${title}".`,
+              priority: "high",
+              relatedEntityType: "community_event",
+              relatedEntityId: eventId,
+              actionUrl: `/events/${eventId}`,
+              actionLabel: "View Event",
+            },
+            { parentCtx: ctx }
+          );
+        } catch (error) {
+          this.logger.error("Failed to notify waitlist promotion:", error);
+        }
       },
     },
 
