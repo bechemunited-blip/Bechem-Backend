@@ -912,7 +912,7 @@ module.exports = {
         // In production, you'd fetch relevant users and create bulk notifications
 
         // Example:
-        // const users = await ctx.call("users.model.find", {
+        // const users = await ctx.call("user.model.find", {
         //   query: { status: "active" },
         //   fields: ["_id"],
         // });
@@ -953,7 +953,7 @@ module.exports = {
 
         try {
           // Get all admin users
-          const admins = await ctx.call("users.model.find", {
+          const admins = await ctx.call("user.model.find", {
             query: { role: "admin", isActive: true },
             fields: ["_id"],
           });
@@ -1029,7 +1029,7 @@ module.exports = {
         this.logger.info(`📊 New poll created: "${question}"`);
 
         try {
-          const users = await ctx.call("users.model.find", {
+          const users = await ctx.call("user.model.find", {
             query: { role: "fan", isActive: true },
             fields: ["_id"],
           });
@@ -1107,7 +1107,7 @@ module.exports = {
         this.logger.info(`📅 New community event: "${title}"`);
 
         try {
-          const users = await ctx.call("users.model.find", {
+          const users = await ctx.call("user.model.find", {
             query: { role: "fan", isActive: true },
             fields: ["_id"],
           });
