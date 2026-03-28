@@ -1,6 +1,6 @@
 // services/email.service.js - BUFC Backend Email Service
-// Uses SendGrid HTTP API (port 443) when SENDGRID_API_KEY is set — works on Render free tier
-// Falls back to Nodemailer SMTP when no SendGrid key (for local dev with Gmail)
+// Primary: Nodemailer SMTP (requires Render Starter plan for port 587)
+// Fallback: SendGrid HTTP API (port 443) when SENDGRID_API_KEY is set
 "use strict";
 
 const Handlebars = require("handlebars");
@@ -12,16 +12,21 @@ module.exports = {
   dependencies: ["template.model"],
 
   settings: {
-    // Provider selection: SendGrid (HTTP API over HTTPS) or SMTP (Nodemailer)
-    provider: process.env.SENDGRID_API_KEY ? "sendgrid" : "smtp",
+    // Provider selection: SMTP (Nodemailer) primary, SendGrid as fallback
+    // SMTP is preferred because it requires only Render Starter ($7/mo) — no extra email service cost
+    // SendGrid fallback activates only if SMTP credentials are missing
+    provider: process.env.SMTP_HOST || process.env.USER_MAIL ? "smtp" : "sendgrid",
 
-    // SendGrid config
+    // Fallback provider: set to "sendgrid" if SENDGRID_API_KEY exists, otherwise none
+    fallbackProvider: process.env.SENDGRID_API_KEY ? "sendgrid" : null,
+
+    // SendGrid config (fallback)
     sendgrid: {
       apiKey: process.env.SENDGRID_API_KEY,
       apiUrl: "https://api.sendgrid.com/v3/mail/send",
     },
 
-    // SMTP fallback config (local dev only — blocked on Render free tier)
+    // SMTP primary config (Nodemailer — requires Render Starter for port 587)
     smtp: {
       host: process.env.SMTP_HOST || "smtp.gmail.com",
       port: parseInt(process.env.SMTP_PORT) || 587,
@@ -36,7 +41,7 @@ module.exports = {
       tls: { rejectUnauthorized: false },
     },
 
-    // From address — must be verified in SendGrid (Single Sender Verification)
+    // From address
     from: process.env.FROM_EMAIL || process.env.USER_MAIL,
 
     // URLs
@@ -410,7 +415,7 @@ module.exports = {
     },
 
     /**
-     * Send email via Nodemailer SMTP (local dev fallback)
+     * Send email via Nodemailer SMTP (primary provider)
      */
     async sendViaSMTP(mailOptions) {
       const transporter = this.getTransporter();
@@ -434,23 +439,28 @@ module.exports = {
     },
 
     /**
-     * Send with retry logic — routes to SendGrid or SMTP
+     * Send with retry logic — tries primary provider, then falls back
+     * Primary: SMTP (Nodemailer) — retries up to retryAttempts times
+     * Fallback: SendGrid (if configured) — single attempt after all SMTP retries fail
      */
     async sendWithRetry(mailOptions) {
       const maxAttempts = this.settings.retryAttempts;
       const delays = this.settings.retryDelays;
       const provider = this.settings.provider;
+      const fallback = this.settings.fallbackProvider;
 
+      // ── Try primary provider with retries ──
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
           let result;
-          if (provider === "sendgrid") {
-            result = await this.sendViaSendGrid(mailOptions);
-          } else {
+          if (provider === "smtp") {
             result = await this.sendViaSMTP(mailOptions);
+          } else {
+            result = await this.sendViaSendGrid(mailOptions);
           }
 
           result.attempt = attempt + 1;
+          result.provider = provider;
 
           if (attempt > 0) {
             this.logger.info(`Email sent to ${mailOptions.to} on attempt ${attempt + 1} via ${provider}`);
@@ -463,12 +473,8 @@ module.exports = {
           const isLastAttempt = attempt === maxAttempts - 1;
 
           if (isLastAttempt) {
-            this.logger.error(`Failed to send email to ${mailOptions.to} after ${maxAttempts} attempts via ${provider}:`, error);
-            throw new MoleculerClientError(
-              `Failed to send email after ${maxAttempts} attempts: ${error.message}`,
-              500,
-              "EMAIL_SEND_FAILED"
-            );
+            this.logger.error(`Primary provider (${provider}) failed after ${maxAttempts} attempts: ${error.message}`);
+            break; // Fall through to fallback
           }
 
           const delay = delays[attempt] || 2000;
@@ -476,6 +482,40 @@ module.exports = {
           await this.sleep(delay);
         }
       }
+
+      // ── Try fallback provider (single attempt) ──
+      if (fallback && fallback !== provider) {
+        this.logger.info(`Attempting fallback provider: ${fallback}`);
+        try {
+          let result;
+          if (fallback === "sendgrid") {
+            result = await this.sendViaSendGrid(mailOptions);
+          } else {
+            result = await this.sendViaSMTP(mailOptions);
+          }
+
+          result.attempt = maxAttempts + 1;
+          result.provider = fallback;
+          result.wasFallback = true;
+
+          this.logger.info(`Email sent to ${mailOptions.to} via fallback (${fallback})`);
+          return result;
+        } catch (fallbackError) {
+          this.logger.error(`Fallback provider (${fallback}) also failed: ${fallbackError.message}`);
+          throw new MoleculerClientError(
+            `Failed to send email via both ${provider} and ${fallback}: ${fallbackError.message}`,
+            500,
+            "EMAIL_SEND_FAILED"
+          );
+        }
+      }
+
+      // No fallback available — throw final error
+      throw new MoleculerClientError(
+        `Failed to send email after ${maxAttempts} attempts via ${provider} (no fallback configured)`,
+        500,
+        "EMAIL_SEND_FAILED"
+      );
     },
 
     isRateLimited() {
@@ -520,14 +560,19 @@ module.exports = {
 
   async started() {
     const provider = this.settings.provider;
-    this.logger.info(`Email service started — provider: ${provider.toUpperCase()}`);
+    const fallback = this.settings.fallbackProvider;
+    this.logger.info(`Email service started — primary: ${provider.toUpperCase()}, fallback: ${fallback ? fallback.toUpperCase() : "NONE"}`);
 
-    if (provider === "sendgrid") {
-      this.logger.info(`SendGrid API Key: ${this.settings.sendgrid.apiKey ? "****SET****" : "NOT SET"}`);
-    } else {
+    // Log SMTP config (primary)
+    if (provider === "smtp" || fallback === "smtp") {
       const { host, port, secure, auth } = this.settings.smtp;
       this.logger.info(`SMTP: ${host}:${port} secure=${secure}`);
       this.logger.info(`SMTP auth: ${auth.user || "NOT SET"}`);
+    }
+
+    // Log SendGrid config (fallback)
+    if (provider === "sendgrid" || fallback === "sendgrid") {
+      this.logger.info(`SendGrid API Key: ${this.settings.sendgrid.apiKey ? "****SET****" : "NOT SET"}`);
     }
 
     this.logger.info(`From: ${this.settings.from}`);
