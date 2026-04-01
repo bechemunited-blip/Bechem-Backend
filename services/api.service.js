@@ -19,6 +19,7 @@ module.exports = {
     cors: {
       origin: [
         "https://bechem-frontend.vercel.app",
+        "https://bechem-frontend-rho.vercel.app",
         "https://bufc-website.vercel.app",
         "https://bufc-website-m1a3.vercel.app",
         "http://localhost:3000",
